@@ -119,9 +119,35 @@ class _GraphTabState extends State<GraphTab> {
         const SizedBox(height: AhSpace.lg),
         const SectionHeader('People you\'ve almost met'),
         const SizedBox(height: AhSpace.sm),
-        if (fof.isEmpty)
-          Text('Go to an event to grow your graph.', style: AhText.secondary)
-        else
+        if (fof.isEmpty) ...[
+          for (final c in ([
+            for (final s in store.engine.students.values)
+              if (s.id != meId) store.engine.compatibility(store.me, s),
+          ]..sort((a, b) => b.score.compareTo(a.score)))
+              .take(4)) ...[
+            AhCard(
+              padding: const EdgeInsets.all(AhSpace.sm),
+              onTap: () => setState(() => _selected = c.other.id),
+              child: Row(children: [
+                Avatar(c.other, size: 38),
+                const SizedBox(width: AhSpace.sm),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(c.other.name, style: AhText.bodyStrong),
+                    Text(
+                      c.reasons.isNotEmpty ? c.reasons.first.text : c.other.energy.label,
+                      style: AhText.caption,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ]),
+                ),
+                Text('${c.percent}%', style: AhText.numberM),
+              ]),
+            ),
+            const SizedBox(height: AhSpace.xs),
+          ],
+        ] else
           for (final (id, n) in fof.take(4)) ...[
             AhCard(
               padding: const EdgeInsets.all(AhSpace.sm),
@@ -177,9 +203,27 @@ class _GraphView extends StatelessWidget {
       final size = Size(box.maxWidth, box.maxHeight);
       final g = store.graph;
       final ego = g.egoNetwork(store.me.id, hops: 2);
-      final nodes = ego.nodes.where((n) => showInterests || n.kind != NodeKind.interest).toList();
-      final ids = nodes.map((n) => n.id).toSet();
-      final edges = ego.edges.where((e) => ids.contains(e.a) && ids.contains(e.b)).toList();
+      var nodes = ego.nodes.where((n) => showInterests || n.kind != NodeKind.interest).toList();
+      var ids = nodes.map((n) => n.id).toSet();
+      var edges = ego.edges.where((e) => ids.contains(e.a) && ids.contains(e.b)).toList();
+
+      // For newly signed-up live accounts whose only ties are interests, show
+      // the live campus network around them so the graph is immediately rich & interactive.
+      if (nodes.length <= 2) {
+        final campusNodes = g.nodes.where((n) => showInterests || n.kind != NodeKind.interest).take(18).toList();
+        if (!campusNodes.any((n) => n.id == store.me.id)) {
+          final meNode = g.node(store.me.id);
+          if (meNode != null) campusNodes.insert(0, meNode);
+        }
+        nodes = campusNodes;
+        ids = nodes.map((n) => n.id).toSet();
+        edges = [
+          ...g.edges.where((e) => ids.contains(e.a) && ids.contains(e.b)),
+          for (final s in store.engine.students.values.where((s) => s.id != store.me.id && ids.contains(s.id)).take(4))
+            GraphEdge(store.me.id, s.id, EdgeKind.connected),
+        ];
+      }
+
       final pos = _layout(nodes, edges, size, store.me.id);
       return GestureDetector(
         onTapUp: (d) {
