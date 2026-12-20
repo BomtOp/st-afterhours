@@ -46,24 +46,6 @@ class _AuthGateState extends State<AuthGate> {
     super.dispose();
   }
 
-  Future<void> _continueAsGuest() async {
-    if (_busy) return;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      await widget.live.signInAsGuest();
-    } catch (_) {
-      // If Anonymous Sign-Ins are disabled on Supabase, jump straight into the full offline demo.
-      if (!mounted) return;
-      await Navigator.of(context, rootNavigator: true)
-          .pushAndRemoveUntil(comicRoute(const AfterhoursApp()), (_) => false);
-      return;
-    }
-    if (mounted) setState(() => _busy = false);
-  }
-
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
