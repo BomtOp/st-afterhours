@@ -4,6 +4,9 @@ import 'dart:math';
 import 'package:afterhours_engine/afterhours_engine.dart';
 import 'package:afterhours_theme/afterhours_theme.dart';
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show RealtimeChannel;
+
+import '../data/live.dart';
 
 import '../data/store.dart';
 import '../widgets/common.dart';
@@ -128,7 +131,44 @@ class _PixelWorldScreenState extends State<PixelWorldScreen> {
   Offset _playerPos = const Offset(0.50, 0.54);
   bool _nightMode = true;
   int _walkFrame = 0;
-  final Set<String> _bookmarks = {'fairy_arch'};
+  Set<String> get _bookmarks => StoreScope.read(context).venueBookmarks;
+
+  // Live: other real people walking around this venue right now.
+  RealtimeChannel? _presence;
+  Live? _live;
+  List<Map<String, dynamic>> _others = const [];
+  bool _initDone = false;
+  String _venueEvent = '';
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initDone) return;
+    _initDone = true;
+    final store = StoreScope.read(context);
+    _avatar = PixelAvatarConfig.fromJson(store.avatarJson);
+    final l = _live = store.live;
+    if (l != null) {
+      _venueEvent = store.focusEventId;
+      _presence = l.venuePresence(_venueEvent, (others) {
+        if (mounted) setState(() => _others = others);
+      });
+      Future<void>.delayed(const Duration(milliseconds: 600), _track);
+    }
+  }
+
+  void _track() {
+    final ch = _presence;
+    if (ch == null || !mounted) return;
+    final store = StoreScope.read(context);
+    ch.track({
+      'id': store.me.id,
+      'name': store.me.firstName.isEmpty ? 'Guest' : store.me.firstName,
+      'x': _playerPos.dx,
+      'y': _playerPos.dy,
+      'avatar': _avatar.toJson(),
+    });
+  }
   String? _speechBubble;
   String? _speechTargetId;
   Timer? _bubbleTimer;
@@ -144,6 +184,11 @@ class _PixelWorldScreenState extends State<PixelWorldScreen> {
   @override
   void dispose() {
     _bubbleTimer?.cancel();
+    final ch = _presence;
+    if (ch != null) {
+      ch.untrack();
+      _live?.db.removeChannel(ch);
+    }
     super.dispose();
   }
 
@@ -152,6 +197,7 @@ class _PixelWorldScreenState extends State<PixelWorldScreen> {
       _playerPos = Offset(target.dx.clamp(0.08, 0.92), target.dy.clamp(0.12, 0.90));
       _walkFrame = 1 - _walkFrame;
     });
+    _track();
   }
 
   void _nudge(double dx, double dy) => _moveTo(Offset(_playerPos.dx + dx, _playerPos.dy + dy));
@@ -269,7 +315,11 @@ class _PixelWorldScreenState extends State<PixelWorldScreen> {
           );
         },
       ),
-    );
+    ).whenComplete(() {
+      if (!mounted) return;
+      StoreScope.read(context).saveAvatar(_avatar.toJson());
+      _track();
+    });
   }
 
   void _openStall(_VenueStall stall) {
@@ -303,13 +353,8 @@ class _PixelWorldScreenState extends State<PixelWorldScreen> {
                     expand: false,
                     variant: saved ? AhButtonVariant.primary : AhButtonVariant.secondary,
                     onPressed: () async {
-                      setState(() {
-                        if (saved) {
-                          _bookmarks.remove(stall.id);
-                        } else {
-                          _bookmarks.add(stall.id);
-                        }
-                      });
+                      StoreScope.read(context).toggleBookmark(stall.id);
+                      setState(() {});
                       setSheet(() {});
                     },
                   ),
@@ -419,7 +464,11 @@ class _PixelWorldScreenState extends State<PixelWorldScreen> {
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
-    final peers = store.engine.students.values.where((s) => s.id != store.me.id).take(_npcSpots.length).toList();
+    final liveIds = {for (final o in _others) o['id']};
+    final peers = store.engine.students.values
+        .where((s) => s.id != store.me.id && !liveIds.contains(s.id))
+        .take(_npcSpots.length)
+        .toList();
 
     return PageScaffold(
       title: 'Pixel Venue',
@@ -514,6 +563,33 @@ class _PixelWorldScreenState extends State<PixelWorldScreen> {
                                 PixelAvatarSprite(config: PixelAvatarConfig.forSeed(peers[i].id), size: 30),
                               ]),
                             ),
+                          ),
+                        // Real people at this venue right now (live presence)
+                        for (final o in _others)
+                          AnimatedPositioned(
+                            key: ValueKey('live_${o['id']}'),
+                            duration: const Duration(milliseconds: 400),
+                            curve: Curves.easeOut,
+                            left: (((o['x'] as num?)?.toDouble() ?? 0.5) * w - 22).clamp(4.0, w - 48),
+                            top: (((o['y'] as num?)?.toDouble() ?? 0.5) * h - 34).clamp(4.0, h - 64),
+                            child: Column(mainAxisSize: MainAxisSize.min, children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                                decoration: BoxDecoration(
+                                  color: AhColors.cyan,
+                                  borderRadius: BorderRadius.circular(4),
+                                  border: Border.all(color: AhColors.ink, width: 1.2),
+                                ),
+                                child: Text(
+                                  '${o['name'] ?? 'Guest'}'.toUpperCase(),
+                                  style: const TextStyle(color: AhColors.ink, fontSize: 9, fontWeight: FontWeight.w900),
+                                ),
+                              ),
+                              PixelAvatarSprite(
+                                  config: PixelAvatarConfig.fromJson(
+                                      o['avatar'] is Map ? Map<String, dynamic>.from(o['avatar'] as Map) : null),
+                                  size: 34),
+                            ]),
                           ),
                         // Player's customizable pixel avatar
                         AnimatedPositioned(

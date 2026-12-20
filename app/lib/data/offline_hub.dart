@@ -344,9 +344,37 @@ class SafetyZone {
 // Unified OfflineHub Controller
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Live backend: when attached, every hub action is written to the server
+// (immediately when online, from the sync queue once back online).
+// ---------------------------------------------------------------------------
+
+class HubSnapshot {
+  final List<Map<String, dynamic>> mesh, announcements, wallet;
+  final int xp;
+  const HubSnapshot({required this.mesh, required this.announcements, required this.wallet, required this.xp});
+}
+
+abstract class HubBackend {
+  String get myId;
+  Future<HubSnapshot> loadHub(String eventId);
+  Future<void> sendMesh(String eventId, String senderName, String text);
+  Future<void> announce(String eventId, String title, String body, String channel);
+  Future<void> scanPass(String userId, String eventId, String squadCode);
+  Future<void> walletTxn({required String kind, String rail = '', String merchant = '', int amount = 0, int coins = 0});
+  void listenHub(String eventId,
+      {required void Function(Map<String, dynamic>) onMesh, required void Function(Map<String, dynamic>) onAnnouncement});
+}
+
 class OfflineHub extends ChangeNotifier {
   static const _eventsKey = 'ah_offline_events_v1';
   static const _squadKey = 'ah_offline_squad_v1';
+
+  // Live backend
+  HubBackend? _backend;
+  String? _liveEventId;
+  final Map<String, Future<void> Function()> _pendingOps = {};
+  bool get isLive => _backend != null;
 
   // Connectivity & Sync
   bool _isOnline = true;
@@ -461,6 +489,103 @@ class OfflineHub extends ChangeNotifier {
   List<PreloadedReminder> get reminders => List.unmodifiable(_reminders.where((r) => !r.dismissed));
   List<LocalEventUpdate> get localUpdates => List.unmodifiable(_localUpdates);
 
+  /// Connects the hub to the live backend for one event: loads the real
+  /// wallet ledger, st. Coins, nearby chat and broadcasts, and listens for more.
+  void detach() {
+    _backend = null;
+    _liveEventId = null;
+    _pendingOps.clear();
+  }
+
+  Future<void> attach(HubBackend backend, String eventId) async {
+    if (_backend == backend && _liveEventId == eventId) return;
+    _backend = backend;
+    _liveEventId = eventId;
+    try {
+      final snap = await backend.loadHub(eventId);
+      _applyWallet(snap.wallet, snap.xp);
+      _meshMessages
+        ..clear()
+        ..addAll([for (final r in snap.mesh) _meshFrom(r)]);
+      _localUpdates
+        ..removeWhere((u) => u.synced && !u.id.startsWith('upd_'))
+        ..insertAll(0, [for (final r in snap.announcements.reversed) _updateFrom(r)]);
+      backend.listenHub(eventId, onMesh: (r) {
+        if (r['sender_id'] == backend.myId) return;
+        _meshMessages.add(_meshFrom(r));
+        notifyListeners();
+      }, onAnnouncement: (r) {
+        if (_localUpdates.any((u) => u.id == r['id'])) return;
+        if (r['author_id'] == backend.myId) return;
+        _localUpdates.insert(0, _updateFrom(r));
+        notifyListeners();
+      });
+    } catch (e) {
+      debugPrint('OfflineHub attach failed: $e');
+    }
+    notifyListeners();
+  }
+
+  void _applyWallet(List<Map<String, dynamic>> rows, int xp) {
+    var balance = 850, coins = 250 + xp ~/ 5;
+    _transactions.clear();
+    _redeemedPerks.clear();
+    for (final r in rows) {
+      final amount = (r['amount'] as num?)?.toInt() ?? 0;
+      final c = (r['coins'] as num?)?.toInt() ?? 0;
+      balance += amount;
+      coins += c;
+      final kind = r['kind'] as String? ?? '';
+      if (kind == 'pay') {
+        _transactions.insert(
+            0,
+            OfflineTransaction(
+              id: 'TXN-${(r['id'] as String? ?? '').split('-').first.toUpperCase()}',
+              merchant: r['merchant'] as String? ?? '',
+              amount: -amount,
+              rail: WalletRail.values.where((w) => w.name == r['rail']).firstOrNull ?? WalletRail.upiLite,
+              createdAt: DateTime.tryParse(r['created_at'] as String? ?? '')?.toLocal() ?? DateTime.now(),
+              settled: true,
+            ));
+      } else if (kind == 'redeem') {
+        _redeemedPerks.insert(0, '${r['merchant']} ($c st. Coins)');
+      }
+    }
+    _walletBalance = balance;
+    _stCoins = coins < 0 ? 0 : coins;
+  }
+
+  static MeshMessage _meshFrom(Map<String, dynamic> r) => MeshMessage(
+        from: r['sender_name'] as String? ?? 'Someone nearby',
+        text: r['text'] as String? ?? '',
+        sentAt: DateTime.tryParse(r['created_at'] as String? ?? '')?.toLocal() ?? DateTime.now(),
+      );
+
+  static LocalEventUpdate _updateFrom(Map<String, dynamic> r) => LocalEventUpdate(
+        id: r['id'] as String,
+        eventId: r['event_id'] as String,
+        title: r['title'] as String? ?? '',
+        body: r['body'] as String? ?? '',
+        channel: r['channel'] as String? ?? 'Local Wi-Fi',
+        broadcastAt: DateTime.tryParse(r['created_at'] as String? ?? '')?.toLocal() ?? DateTime.now(),
+        synced: true,
+      );
+
+  /// Runs a server write now when online, or queues it for the next sync.
+  void _push(String kind, String summary, Future<void> Function()? op) {
+    if (!_isOnline) {
+      final id = _enqueue(kind, summary);
+      if (op != null) _pendingOps[id] = op;
+      return;
+    }
+    if (op == null) return;
+    op().catchError((Object e) {
+      debugPrint('OfflineHub write failed, queued: $e');
+      _pendingOps[_enqueue(kind, summary)] = op;
+      notifyListeners();
+    });
+  }
+
   /// Load cached events & squad from local storage on startup.
   Future<void> hydrate() async {
     try {
@@ -538,7 +663,10 @@ class OfflineHub extends ChangeNotifier {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
     _meshMessages.add(MeshMessage(from: senderName, text: trimmed, sentAt: DateTime.now()));
-    if (!_isOnline) {
+    final b = _backend, ev = _liveEventId;
+    if (b != null && ev != null) {
+      _push('message', 'BLE mesh msg: "$trimmed"', () => b.sendMesh(ev, senderName, trimmed));
+    } else if (!_isOnline) {
       _enqueue('message', 'BLE mesh msg: "$trimmed"');
     }
     notifyListeners();
@@ -560,7 +688,10 @@ class OfflineHub extends ChangeNotifier {
       final entry = '${res.userId} · ${res.eventId} (${res.squadCode})';
       if (!_verifiedPasses.contains(entry)) {
         _verifiedPasses.insert(0, entry);
-        if (!_isOnline) {
+        final b = _backend;
+        if (b != null) {
+          _push('checkin', 'Offline QR check-in: $entry', () => b.scanPass(res.userId!, res.eventId!, res.squadCode ?? ''));
+        } else if (!_isOnline) {
           _enqueue('checkin', 'Offline QR check-in: $entry');
         }
         notifyListeners();
@@ -582,6 +713,8 @@ class OfflineHub extends ChangeNotifier {
       return 'Exceeds ${_activeRail.label} limit of ₹${_activeRail.maxBalance}.';
     }
     _walletBalance += amount;
+    final b = _backend;
+    if (b != null) _push('payment', 'Top-up ₹$amount', () => b.walletTxn(kind: 'topup', rail: _activeRail.name, amount: amount));
     notifyListeners();
     return null;
   }
@@ -604,7 +737,11 @@ class OfflineHub extends ChangeNotifier {
       settled: _isOnline,
     );
     _transactions.insert(0, txn);
-    if (!_isOnline) {
+    final b = _backend, rail = _activeRail.name;
+    if (b != null) {
+      _push('payment', 'Settle ₹$amount at $merchant (${_activeRail.label})',
+          () => b.walletTxn(kind: 'pay', rail: rail, merchant: merchant, amount: -amount));
+    } else if (!_isOnline) {
       _enqueue('payment', 'Settle ₹$amount at $merchant (${_activeRail.label})');
     }
     notifyListeners();
@@ -616,6 +753,8 @@ class OfflineHub extends ChangeNotifier {
     if (cost > _stCoins) return 'Need $cost st. Coins ($_stCoins available).';
     _stCoins -= cost;
     _redeemedPerks.insert(0, '$perkTitle (-$cost st. Coins)');
+    final b = _backend;
+    if (b != null) _push('payment', 'Redeem $perkTitle', () => b.walletTxn(kind: 'redeem', merchant: perkTitle, coins: -cost));
     notifyListeners();
     return null;
   }
@@ -625,7 +764,12 @@ class OfflineHub extends ChangeNotifier {
     final count = members < 2 ? 2 : members;
     final share = (totalAmount / count).ceil();
     final summary = 'UPI Split: $label · ₹$share/person ($count people)';
-    if (!_isOnline) _enqueue('payment', summary);
+    final b = _backend;
+    if (b != null) {
+      _push('payment', summary, () => b.walletTxn(kind: 'split', merchant: label, amount: 0, coins: 0));
+    } else if (!_isOnline) {
+      _enqueue('payment', summary);
+    }
     notifyListeners();
     return 'Split ₹$totalAmount across $count squadmates → ₹$share each via UPI!';
   }
@@ -656,7 +800,10 @@ class OfflineHub extends ChangeNotifier {
       synced: _isOnline,
     );
     _localUpdates.insert(0, update);
-    if (!_isOnline) {
+    final b = _backend;
+    if (b != null) {
+      _push('update', 'Local broadcast: ${update.title}', () => b.announce(eventId, update.title, update.body, channel));
+    } else if (!_isOnline) {
       _enqueue('update', 'Local broadcast: ${update.title}');
     }
     notifyListeners();
@@ -673,18 +820,33 @@ class OfflineHub extends ChangeNotifier {
     }
   }
 
-  void _enqueue(String kind, String summary) {
+  String _enqueue(String kind, String summary) {
+    final id = 'sq_${DateTime.now().microsecondsSinceEpoch}';
     _syncQueue.add(SyncQueueItem(
-      id: 'sq_${DateTime.now().microsecondsSinceEpoch}',
+      id: id,
       kind: kind,
       summary: summary,
       queuedAt: DateTime.now(),
     ));
+    return id;
   }
 
   int syncNow() {
     final count = _syncQueue.length;
+    final ops = [for (final q in _syncQueue) _pendingOps.remove(q.id)].whereType<Future<void> Function()>().toList();
     _syncQueue.clear();
+    // Flush queued writes to the server in order; a failure re-queues it.
+    () async {
+      for (final op in ops) {
+        try {
+          await op();
+        } catch (e) {
+          debugPrint('Sync write failed, re-queued: $e');
+          _pendingOps[_enqueue('retry', 'Retry queued write')] = op;
+          notifyListeners();
+        }
+      }
+    }();
     for (var i = 0; i < _transactions.length; i++) {
       if (!_transactions[i].settled) _transactions[i] = _transactions[i].markSettled();
     }

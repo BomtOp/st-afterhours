@@ -196,6 +196,13 @@ class AppStore extends ChangeNotifier {
   final Set<String> connectRequests = {};
   final Map<String, String> _handles = {};
   final List<Memory> memories = [];
+
+  /// Live extras: Swipe Nights history, Pixel Venue bookmarks and avatar,
+  /// and every Time Capsule memory I can see (rows from the server).
+  final Map<String, String> swipeLog = {};
+  final Set<String> venueBookmarks = {'fairy_arch'};
+  Map<String, dynamic>? avatarJson;
+  final List<Map<String, dynamic>> capsuleRows = [];
   final Set<String> unlockedEvents = {};
   final Set<String> newEdgeKeys = {};
   final List<Celebration> _celebrations = [];
@@ -364,6 +371,7 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
     await _try(() async {
       await l.unsubscribeAll();
+      offline.detach();
       _resetLocal();
       _world = await l.loadWorld();
       _build();
@@ -372,10 +380,80 @@ class AppStore extends ChangeNotifier {
         myHandle = await l.myHandle();
         await _restore();
         _subscribeMine();
+        await _restoreExtras();
       }
     });
     ready = true;
     notifyListeners();
+  }
+
+  Future<void> _restoreExtras() async {
+    final l = live!;
+    unawaited(offline.attach(l, focusEventId));
+    await _try(() async {
+      swipeLog
+        ..clear()
+        ..addAll(await l.swipes());
+    });
+    await _try(() async {
+      final b = await l.bookmarks();
+      if (b.isNotEmpty) {
+        venueBookmarks
+          ..clear()
+          ..addAll(b);
+      }
+    });
+    await _try(() async => avatarJson = await l.avatar());
+    await refreshCapsule();
+  }
+
+  Future<void> refreshCapsule() async {
+    final l = live;
+    if (l == null) return;
+    final rows = await _try(() => l.capsule());
+    if (rows == null) return;
+    capsuleRows
+      ..clear()
+      ..addAll(rows);
+    notifyListeners();
+  }
+
+  String capsulePhotoUrl(String path) => live!.photoUrl(path);
+
+  /// Swipe Nights: remembered on the server; a right swipe registers me.
+  void recordSwipe(String eventId, String dir) {
+    swipeLog[eventId] = dir;
+    if (dir == 'right') registerSolo(eventId);
+    if (isLive) _try(() => live!.swipe(eventId, dir));
+    notifyListeners();
+  }
+
+  void toggleBookmark(String stallId) {
+    final on = !venueBookmarks.contains(stallId);
+    on ? venueBookmarks.add(stallId) : venueBookmarks.remove(stallId);
+    if (isLive) _try(() => live!.setBookmark(stallId, on));
+    notifyListeners();
+  }
+
+  void saveAvatar(Map<String, dynamic> a) {
+    avatarJson = a;
+    if (isLive) _try(() => live!.saveAvatar(a));
+    notifyListeners();
+  }
+
+  /// Time Capsule: uploads the photo and saves the memory for my squad (or
+  /// just me) at the current event. Returns false if the save failed.
+  Future<bool> addCapsuleMemory(String text, Uint8List? photo) async {
+    final l = live;
+    if (l == null) return true;
+    final r = await _try(() async {
+      final path = photo == null ? null : await l.uploadPhoto(photo);
+      return l.addCapsuleMemory(
+          squadId: squad?.id, eventId: squad?.event.id ?? focusEventId, text: text, photoPath: path);
+    });
+    if (r == null) return false;
+    await refreshCapsule();
+    return true;
   }
 
   Future<void> _restore() async {
@@ -783,6 +861,7 @@ class AppStore extends ChangeNotifier {
     squad = s;
     registered.add(ev.id);
     _squadJoined(s, quiet: quiet);
+    if (!quiet) unawaited(offline.attach(l, ev.id));
     for (final p in await l.progress(id)) {
       _applyStep(p['step_id'] as String, p['done_by'] as String? ?? '', quiet: true);
     }

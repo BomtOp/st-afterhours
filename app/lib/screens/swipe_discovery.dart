@@ -25,6 +25,14 @@ class _SwipeDiscoveryScreenState extends State<SwipeDiscoveryScreen> {
   final Map<String, double> _tagWeights = {};
   double _dragX = 0;
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Saved-for-later events come back from the server on every device.
+    final log = StoreScope.read(context).swipeLog;
+    _saved.addAll([for (final e in log.entries) if (e.value == 'save') e.key]);
+  }
+
   static const _moods = ['Social', 'Chill', 'Spontaneous', 'Creative', 'High Energy'];
   static const _budgets = <(String, int?)>[('Any ₹', null), ('Free', 0), ('≤ ₹300', 300), ('≤ ₹600', 600)];
 
@@ -34,6 +42,8 @@ class _SwipeDiscoveryScreenState extends State<SwipeDiscoveryScreen> {
     final out = <({EventPick pick, double adaptedScore, String? boostReason})>[];
     for (final p in base) {
       if (_seen.contains(p.event.id)) continue;
+      final past = store.swipeLog[p.event.id];
+      if (past == 'left' || past == 'right') continue;
       if (_maxBudget != null && p.event.price > _maxBudget!) continue;
 
       var delta = 0.0;
@@ -74,6 +84,7 @@ class _SwipeDiscoveryScreenState extends State<SwipeDiscoveryScreen> {
   }
 
   void _swipeLeft(Event e) {
+    StoreScope.read(context).recordSwipe(e.id, 'left');
     setState(() {
       _seen.add(e.id);
       _learnFrom(e, liked: false);
@@ -82,6 +93,7 @@ class _SwipeDiscoveryScreenState extends State<SwipeDiscoveryScreen> {
   }
 
   void _saveForLater(Event e) {
+    StoreScope.read(context).recordSwipe(e.id, 'save');
     setState(() {
       _saved.add(e.id);
       _learnFrom(e, liked: true);
@@ -92,6 +104,7 @@ class _SwipeDiscoveryScreenState extends State<SwipeDiscoveryScreen> {
   }
 
   void _swipeRight(Event e, AppStore store) {
+    store.recordSwipe(e.id, 'right');
     setState(() {
       _seen.add(e.id);
       _liked.add(e.id);

@@ -22,6 +22,7 @@ class _CapsuleEntry {
   final Color accent;
   final bool fromLiveSession;
   final Uint8List? photoBytes;
+  final String? photoUrl;
 
   const _CapsuleEntry({
     required this.id,
@@ -38,6 +39,7 @@ class _CapsuleEntry {
     required this.accent,
     this.fromLiveSession = false,
     this.photoBytes,
+    this.photoUrl,
   });
 }
 
@@ -105,6 +107,14 @@ class _TimeCapsuleScreenState extends State<TimeCapsuleScreen> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) StoreScope.read(context).refreshCapsule();
+    });
+  }
+
+  @override
   void dispose() {
     _noteCtrl.dispose();
     super.dispose();
@@ -132,9 +142,41 @@ class _TimeCapsuleScreenState extends State<TimeCapsuleScreen> {
       ));
     }
 
-    final all = [..._customEntries, ...liveEntries, ..._archive];
+    // Live: every memory saved on the server (mine and my squads').
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    final serverEntries = <_CapsuleEntry>[];
+    for (final r in store.capsuleRows) {
+      final at = DateTime.tryParse(r['created_at'] as String? ?? '')?.toLocal() ?? DateTime.now();
+      final sq = r['squads'] as Map<String, dynamic>?;
+      final evId = (r['event_id'] ?? sq?['event_id']) as String?;
+      final ev = evId == null ? null : store.engine.events[evId];
+      final by = store.maybeStudent(r['by_id'] as String? ?? '');
+      final text = (r['text'] as String? ?? '').trim();
+      final photo = r['photo_path'] as String?;
+      serverEntries.add(_CapsuleEntry(
+        id: 'mem_${r['id']}',
+        eventTitle: ev?.title ?? 'Campus moment',
+        dateLabel: '${at.day} ${months[at.month - 1]} ${at.year}',
+        monthKey: '${months[at.month - 1]} ${at.year}',
+        venue: ev?.venue ?? '',
+        squadName: sq?['name'] as String? ?? 'Personal Capsule',
+        peopleMet: [if (by != null && by.id != store.me.id) by.name],
+        quote: text.isNotEmpty ? '“$text”' : '“Captured a live moment at the venue!”',
+        personalMoment: by == null || by.id == store.me.id ? 'Sealed by you.' : 'Shared by ${by.firstName}.',
+        photoCount: photo != null ? 1 : 0,
+        videoCount: 0,
+        accent: AhColors.cyanSoft,
+        fromLiveSession: true,
+        photoUrl: photo == null ? null : store.capsulePhotoUrl(photo),
+      ));
+    }
+    final real = [..._customEntries, ...serverEntries, ...liveEntries];
+    // The sample archive only fills an empty capsule.
+    final all = store.isLive && real.isNotEmpty ? real : [...real, ..._archive];
     if (_yearly) return all;
-    return all.where((e) => e.monthKey == 'Dec 2026').toList();
+    final now = DateTime.now();
+    final thisMonth = '${months[now.month - 1]} ${now.year}';
+    return all.where((e) => e.monthKey == thisMonth || e.monthKey == 'Dec 2026').toList();
   }
 
   void _openAddMoment(AppStore store) {
@@ -216,6 +258,16 @@ class _TimeCapsuleScreenState extends State<TimeCapsuleScreen> {
                   onPressed: () async {
                     final txt = _noteCtrl.text.trim();
                     if (txt.isEmpty && pickedPhoto == null) return;
+                    if (store.isLive) {
+                      final ok = await store.addCapsuleMemory(txt, pickedPhoto);
+                      _noteCtrl.clear();
+                      if (ctx.mounted) Navigator.of(ctx).pop();
+                      if (!ok && mounted) {
+                        ScaffoldMessenger.of(context)
+                            .showSnackBar(const SnackBar(content: Text('Could not save. Check your connection.')));
+                      }
+                      return;
+                    }
                     setState(() {
                       _customEntries.insert(
                         0,
@@ -391,6 +443,13 @@ class _TimelineCard extends StatelessWidget {
         const SizedBox(height: AhSpace.xs),
         Text(entry.eventTitle, style: AhText.heading),
         Text('${entry.venue} · Squad: ${entry.squadName}', style: AhText.caption),
+        if (entry.photoUrl != null && entry.photoBytes == null) ...[
+          const SizedBox(height: AhSpace.sm),
+          ClipRRect(
+            borderRadius: AhRadius.mdAll,
+            child: Image.network(entry.photoUrl!, height: 170, width: double.infinity, fit: BoxFit.cover),
+          ),
+        ],
         if (entry.photoBytes != null) ...[
           const SizedBox(height: AhSpace.xs),
           ClipRRect(

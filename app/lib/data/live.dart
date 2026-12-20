@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:afterhours_engine/afterhours_engine.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'offline_hub.dart';
+
 /// Build-time backend config. Without it the app runs the offline demo.
 ///   flutter run --dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...
 abstract final class LiveConfig {
@@ -14,7 +16,7 @@ abstract final class LiveConfig {
 
 /// Thin layer over Supabase: auth, tables, realtime, storage and the Claude
 /// copilot function. The store owns the state; this only moves data.
-class Live {
+class Live implements HubBackend {
   Live._();
   static Live? _instance;
 
@@ -280,6 +282,128 @@ class Live {
 
   Future<Map<String, dynamic>> organiserStats(String eventId) async =>
       Map<String, dynamic>.from((await db.rpc('organiser_stats', params: {'ev': eventId})) as Map);
+
+
+  // ------------------------------------------------------------ offline hub
+
+  @override
+  String get myId => uid ?? '';
+
+  @override
+  Future<HubSnapshot> loadHub(String eventId) async {
+    final r = await Future.wait([
+      db.from('mesh_messages').select().eq('event_id', eventId).order('created_at').limit(100),
+      db.from('announcements').select().eq('event_id', eventId).order('created_at').limit(50),
+      db.from('wallet_txns').select().eq('user_id', uid!).order('created_at'),
+      db.from('xp_log').select('xp').eq('user_id', uid!),
+    ]);
+    List<Map<String, dynamic>> l(Object o) => List<Map<String, dynamic>>.from(o as List);
+    final xp = l(r[3]).fold<int>(0, (s, x) => s + ((x['xp'] as num?)?.toInt() ?? 0));
+    return HubSnapshot(mesh: l(r[0]), announcements: l(r[1]), wallet: l(r[2]), xp: xp);
+  }
+
+  @override
+  Future<void> sendMesh(String eventId, String senderName, String text) => db
+      .from('mesh_messages')
+      .insert({'event_id': eventId, 'sender_id': uid, 'sender_name': senderName, 'text': text});
+
+  @override
+  Future<void> announce(String eventId, String title, String body, String channel) => db
+      .from('announcements')
+      .insert({'event_id': eventId, 'author_id': uid, 'title': title, 'body': body, 'channel': channel});
+
+  @override
+  Future<void> scanPass(String userId, String eventId, String squadCode) => db.from('pass_scans').upsert(
+      {'scanned_by': uid, 'user_id': userId, 'event_id': eventId, 'squad_code': squadCode},
+      onConflict: 'user_id,event_id',
+      ignoreDuplicates: true);
+
+  @override
+  Future<void> walletTxn({required String kind, String rail = '', String merchant = '', int amount = 0, int coins = 0}) =>
+      db.from('wallet_txns').insert(
+          {'user_id': uid, 'kind': kind, 'rail': rail, 'merchant': merchant, 'amount': amount, 'coins': coins});
+
+  @override
+  void listenHub(String eventId,
+      {required void Function(Map<String, dynamic>) onMesh,
+      required void Function(Map<String, dynamic>) onAnnouncement}) {
+    listen('mesh', table: 'mesh_messages', event: PostgresChangeEvent.insert, filter: eq('event_id', eventId),
+        onChange: (p) => onMesh(p.newRecord));
+    listen('announce', table: 'announcements', event: PostgresChangeEvent.insert, filter: eq('event_id', eventId),
+        onChange: (p) => onAnnouncement(p.newRecord));
+  }
+
+  // ------------------------------------------------------------ swipe nights
+
+  Future<Map<String, String>> swipes() async => {
+        for (final r in await db.from('swipes').select().eq('user_id', uid!)) r['event_id'] as String: r['dir'] as String
+      };
+
+  Future<void> swipe(String eventId, String dir) =>
+      db.from('swipes').upsert({'user_id': uid, 'event_id': eventId, 'dir': dir}, onConflict: 'user_id,event_id');
+
+  // ------------------------------------------------------------ pixel venue
+
+  Future<Set<String>> bookmarks() async =>
+      {for (final r in await db.from('venue_bookmarks').select().eq('user_id', uid!)) r['stall_id'] as String};
+
+  Future<void> setBookmark(String stallId, bool on) => on
+      ? db.from('venue_bookmarks').upsert({'user_id': uid, 'stall_id': stallId}, ignoreDuplicates: true)
+      : db.from('venue_bookmarks').delete().eq('user_id', uid!).eq('stall_id', stallId);
+
+  Future<Map<String, dynamic>?> avatar() async {
+    final r = await db.from('profiles').select('avatar').eq('id', uid!).maybeSingle();
+    final a = r?['avatar'];
+    return a is Map ? Map<String, dynamic>.from(a) : null;
+  }
+
+  Future<void> saveAvatar(Map<String, dynamic> a) => db.from('profiles').update({'avatar': a}).eq('id', uid!);
+
+  /// Live presence of everyone walking around one event's Pixel Venue.
+  RealtimeChannel venuePresence(String eventId, void Function(List<Map<String, dynamic>> others) onSync) {
+    final ch = db.channel('venue:$eventId', opts: const RealtimeChannelConfig(self: false));
+    void emit() {
+      final others = <Map<String, dynamic>>[];
+      for (final s in ch.presenceState()) {
+        for (final p in s.presences) {
+          final m = Map<String, dynamic>.from(p.payload);
+          if (m['id'] != uid) others.add(m);
+        }
+      }
+      onSync(others);
+    }
+
+    ch
+        .onPresenceSync((_) => emit())
+        .onPresenceJoin((_) => emit())
+        .onPresenceLeave((_) => emit())
+        .subscribe();
+    return ch;
+  }
+
+  // ------------------------------------------------------------ time capsule
+
+  /// Every memory I can see: mine anywhere plus my squads', with event info.
+  Future<List<Map<String, dynamic>>> capsule() async => List<Map<String, dynamic>>.from(await db
+      .from('memories')
+      .select('*, squads(name, event_id)')
+      .order('created_at', ascending: false)
+      .limit(200));
+
+  Future<Map<String, dynamic>> addCapsuleMemory(
+          {String? squadId, required String eventId, required String text, String? photoPath}) async =>
+      await db
+          .from('memories')
+          .insert({
+            'squad_id': squadId,
+            'event_id': eventId,
+            'by_id': uid,
+            'text': text,
+            'kind': photoPath == null ? 'note' : 'photo',
+            'photo_path': photoPath,
+          })
+          .select()
+          .single();
 
   // ------------------------------------------------------------ copilot
 

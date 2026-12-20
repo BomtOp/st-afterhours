@@ -59,6 +59,28 @@ class PixelAvatarConfig {
   Color get outfitColor => outfitColors[outfitColorIndex % outfitColors.length];
   Color get shoeColor => shoeColors[shoeColorIndex % shoeColors.length];
 
+  Map<String, dynamic> toJson() => {
+        'hair': hairStyle,
+        'hairColor': hairColorIndex,
+        'skin': skinIndex,
+        'outfit': outfitStyle,
+        'outfitColor': outfitColorIndex,
+        'shoes': shoeColorIndex,
+      };
+
+  static PixelAvatarConfig fromJson(Map<String, dynamic>? j) {
+    if (j == null) return const PixelAvatarConfig();
+    int v(String k, int max) => (((j[k] as num?)?.toInt() ?? 0) % max).abs();
+    return PixelAvatarConfig(
+      hairStyle: v('hair', hairStyleNames.length),
+      hairColorIndex: v('hairColor', hairColors.length),
+      skinIndex: v('skin', skinTones.length),
+      outfitStyle: v('outfit', outfitStyleNames.length),
+      outfitColorIndex: v('outfitColor', outfitColors.length),
+      shoeColorIndex: v('shoes', shoeColors.length),
+    );
+  }
+
   PixelAvatarConfig copyWith({
     int? hairStyle,
     int? hairColorIndex,
