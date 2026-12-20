@@ -72,17 +72,18 @@ class TabPage extends StatelessWidget {
         child: ListView(
           padding: EdgeInsets.fromLTRB(AhSpace.page, AhSpace.md, AhSpace.page, ahTabBarHeight + AhSpace.xl),
           children: [
-            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  ComicTitle(title, style: AhText.displayM),
-                  if (subtitle != null) ...[
-                    const SizedBox(height: AhSpace.xxs),
-                    Text(subtitle!, style: AhText.secondary),
-                  ],
-                ]),
-              ),
-              if (trailing != null) trailing!,
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                Expanded(child: ComicTitle(title, style: AhText.displayM)),
+              ]),
+              if (subtitle != null) ...[
+                const SizedBox(height: AhSpace.xxs),
+                Text(subtitle!, style: AhText.secondary),
+              ],
+              if (trailing != null) ...[
+                const SizedBox(height: AhSpace.sm),
+                trailing!,
+              ],
             ]),
             const SizedBox(height: AhSpace.md),
             const ErrorBanner(),
