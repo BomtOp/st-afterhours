@@ -6,7 +6,9 @@ import '../data/store.dart';
 import '../widgets/common.dart';
 import 'copilot.dart';
 import 'event.dart';
+import 'offline_hub.dart';
 import 'organiser.dart';
+import 'pixel_world.dart';
 import 'shell.dart';
 
 class DiscoverTab extends StatelessWidget {
@@ -22,6 +24,18 @@ class DiscoverTab extends StatelessWidget {
       title: 'Tonight-ish',
       subtitle: 'Hey ${store.me.firstName}. Picked for how you like to go out: ${store.me.energy.label.toLowerCase()}.',
       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        RoundIconButton(
+          icon: Icons.videogame_asset_rounded,
+          label: 'Pixel Venue',
+          onTap: () => Navigator.of(context).push(comicRoute(const PixelWorldScreen())),
+        ),
+        const SizedBox(width: 6),
+        RoundIconButton(
+          icon: Icons.health_and_safety_rounded,
+          label: 'Offline & Safety Hub',
+          onTap: () => Navigator.of(context).push(comicRoute(const OfflineHubScreen())),
+        ),
+        const SizedBox(width: 6),
         RoundIconButton(
           icon: Icons.chat_bubble_rounded,
           label: 'Ask the copilot',

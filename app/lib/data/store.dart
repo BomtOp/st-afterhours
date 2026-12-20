@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgresChangeEvent;
 
 import 'live.dart';
+import 'offline_hub.dart';
 
 /// Where a post-event connection stands. Contact details are only shown at
 /// [mutual]: nothing is shared automatically.
@@ -147,8 +148,14 @@ enum StoryBeat {
 /// people's actions arrive over realtime.
 class AppStore extends ChangeNotifier {
   AppStore({this.simulate = true, this.live, World? world}) : _world = world ?? Seed.world {
+    offline.addListener(notifyListeners);
     _build();
+    offline.hydrate();
   }
+
+  /// Offline-first resilience hub (cached events/squad, BLE mesh, offline QR,
+  /// offline wallet, preloaded notifications, local updates, auto-sync, safety).
+  final OfflineHub offline = OfflineHub();
 
   /// Off in tests: no timers simulating other people.
   final bool simulate;
@@ -228,11 +235,14 @@ class AppStore extends ChangeNotifier {
     );
     if (graph.node(me.id) == null) graph.addNode(GraphNode(me.id, NodeKind.student, me.firstName));
     engine.students[me.id] = me;
+    offline.cacheEvents(engine.events.values);
   }
 
   @override
   void dispose() {
     _disposed = true;
+    offline.removeListener(notifyListeners);
+    offline.dispose();
     for (final t in _timers) {
       t.cancel();
     }

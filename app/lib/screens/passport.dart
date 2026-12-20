@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../data/store.dart';
 import '../widgets/common.dart';
 import 'auth.dart';
+import 'journey_hub.dart';
 import 'shell.dart';
 
 const _achievementIcons = {
@@ -75,6 +76,23 @@ class PassportTab extends StatelessWidget {
               ),
             ]),
           ),
+        ),
+        const SizedBox(height: AhSpace.md),
+        AhCard(
+          color: AhColors.cyanSoft,
+          onTap: () => Navigator.of(context).push(comicRoute(const JourneyHubScreen())),
+          child: Row(children: [
+            const Icon(Icons.public_rounded, size: 30, color: AhColors.ink),
+            const SizedBox(width: AhSpace.sm),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('DIGITAL TWIN · PLANNER · PULSE', style: AhText.overline),
+                Text('View your evolving social world, smart night plan, crowd pulse & seasonal streaks.',
+                    style: AhText.caption),
+              ]),
+            ),
+            const Icon(Icons.chevron_right_rounded, color: AhColors.ink),
+          ]),
         ),
         const SizedBox(height: AhSpace.lg),
         const SectionHeader('Event stamps'),
