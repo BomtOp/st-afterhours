@@ -135,32 +135,52 @@ class Live implements HubBackend {
 
   // ------------------------------------------------------------ squads
 
-  Future<Map<String, dynamic>?> mySquadFor(String eventId) async {
-    final rows = await db
-        .from('squad_members')
-        .select('squad_id, squads!inner(*)')
-        .eq('user_id', uid!)
-        .eq('squads.event_id', eventId)
-        .limit(1);
+  /// Real (non-demo) members per squad, so two phones always converge on the
+  /// squad that already has real people in it.
+  Future<Map<String, ({int real, int total})>> _squadSizes(List<String> ids) async {
+    if (ids.isEmpty) return {};
+    final rows = await db.from('squad_members').select('squad_id, profiles!inner(is_demo)').inFilter('squad_id', ids);
+    final out = <String, ({int real, int total})>{};
+    for (final r in rows) {
+      final id = r['squad_id'] as String;
+      final demo = (r['profiles'] as Map?)?['is_demo'] == true;
+      final c = out[id] ?? (real: 0, total: 0);
+      out[id] = (real: c.real + (demo ? 0 : 1), total: c.total + 1);
+    }
+    return out;
+  }
+
+  List<Map<String, dynamic>> _rank(List<Map<String, dynamic>> squads, Map<String, ({int real, int total})> sizes) {
+    squads.sort((a, b) {
+      final ra = sizes[a['id']]?.real ?? 0, rb = sizes[b['id']]?.real ?? 0;
+      if (ra != rb) return rb.compareTo(ra);
+      return (b['created_at'] as String? ?? '').compareTo(a['created_at'] as String? ?? '');
+    });
+    return squads;
+  }
+
+  /// My squad at this event; if I'm in several, the one with the most real people.
+  Future<Map<String, dynamic>?> mySquadFor(String? eventId) async {
+    var q = db.from('squad_members').select('squad_id, squads!inner(*)').eq('user_id', uid!);
+    if (eventId != null) q = q.eq('squads.event_id', eventId);
+    final rows = await q;
     if (rows.isEmpty) return null;
-    return rows.first['squads'] as Map<String, dynamic>;
+    final squads = [for (final r in rows) Map<String, dynamic>.from(r['squads'] as Map)];
+    return _rank(squads, await _squadSizes([for (final s in squads) s['id'] as String])).first;
   }
 
   Future<Map<String, dynamic>?> squadById(String id) => db.from('squads').select().eq('id', id).maybeSingle();
 
-  /// Finds an existing open squad (< 6 members) at this event and adds me to it,
-  /// so two phones joining the same event land in the same live squad.
+  /// Joins the open squad (< 6 members) at this event that already has the most
+  /// real people, so two phones joining the same event land in the same squad.
   Future<Map<String, dynamic>?> findOpenSquad(String eventId) async {
-    final rows = List<Map<String, dynamic>>.from(
-      await db.from('squads').select().eq('event_id', eventId).order('created_at', ascending: false).limit(5),
+    final squads = List<Map<String, dynamic>>.from(
+      await db.from('squads').select().eq('event_id', eventId).order('created_at', ascending: false).limit(20),
     );
-    for (final s in rows) {
-      final mems = await members(s['id'] as String);
-      if (mems.length < 6) {
-        await db.from('squad_members').upsert(
-          {'squad_id': s['id'], 'user_id': uid},
-          ignoreDuplicates: true,
-        );
+    final sizes = await _squadSizes([for (final s in squads) s['id'] as String]);
+    for (final s in _rank(squads, sizes)) {
+      if ((sizes[s['id']]?.total ?? 0) < 6) {
+        await db.from('squad_members').upsert({'squad_id': s['id'], 'user_id': uid}, ignoreDuplicates: true);
         return s;
       }
     }

@@ -489,14 +489,9 @@ class AppStore extends ChangeNotifier {
     for (final r in await l.exchanges()) {
       _applyExchange(r, quiet: true);
     }
-    // The most recent squad I'm in, if any.
-    for (final ev in registered) {
-      final s = await l.mySquadFor(ev);
-      if (s != null) {
-        await _attachSquad(s, quiet: true);
-        break;
-      }
-    }
+    // The squad I'm in with the most real people (then the newest).
+    final s = await l.mySquadFor(null);
+    if (s != null) await _attachSquad(s, quiet: true);
     for (final e in _world.events) {
       if (_world.lockedEvents.contains(e.id) && _world.events.any((x) => x.followUpId == e.id && (quest?.finished ?? false))) {
         unlockedEvents.add(e.id);
