@@ -1,5 +1,8 @@
+import 'dart:typed_data';
+
 import 'package:afterhours_theme/afterhours_theme.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../data/store.dart';
 import '../widgets/common.dart';
@@ -18,6 +21,7 @@ class _CapsuleEntry {
   final int videoCount;
   final Color accent;
   final bool fromLiveSession;
+  final Uint8List? photoBytes;
 
   const _CapsuleEntry({
     required this.id,
@@ -33,6 +37,7 @@ class _CapsuleEntry {
     required this.videoCount,
     required this.accent,
     this.fromLiveSession = false,
+    this.photoBytes,
   });
 }
 
@@ -133,6 +138,9 @@ class _TimeCapsuleScreenState extends State<TimeCapsuleScreen> {
   }
 
   void _openAddMoment(AppStore store) {
+    Uint8List? pickedPhoto;
+    final picker = ImagePicker();
+
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -141,61 +149,104 @@ class _TimeCapsuleScreenState extends State<TimeCapsuleScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         side: BorderSide(color: AhColors.ink, width: AhStroke.regular),
       ),
-      builder: (ctx) => SafeArea(
-        child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(
-            AhSpace.page,
-            AhSpace.md,
-            AhSpace.page,
-            MediaQuery.viewInsetsOf(ctx).bottom + AhSpace.lg,
-          ),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            ComicTitle('Seal a memory', style: AhText.title),
-            const SizedBox(height: AhSpace.xs),
-            Text('Save a personal note or conversation highlight into your December Time Capsule.',
-                style: AhText.secondary),
-            const SizedBox(height: AhSpace.sm),
-            TextField(
-              controller: _noteCtrl,
-              maxLines: 3,
-              decoration: const InputDecoration(
-                hintText: 'e.g. Best acoustic encore with Kabir & Riya under the fairy lights…',
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) {
+          Future<void> pick(ImageSource src) async {
+            try {
+              final x = await picker.pickImage(source: src, maxWidth: 1200, imageQuality: 82);
+              if (x == null) return;
+              final bytes = await x.readAsBytes();
+              setSheet(() => pickedPhoto = bytes);
+            } catch (_) {}
+          }
+
+          return SafeArea(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(
+                AhSpace.page,
+                AhSpace.md,
+                AhSpace.page,
+                MediaQuery.viewInsetsOf(ctx).bottom + AhSpace.lg,
               ),
-            ),
-            const SizedBox(height: AhSpace.md),
-            AhButton(
-              label: 'Save to Time Capsule',
-              onPressed: () async {
-                final txt = _noteCtrl.text.trim();
-                if (txt.isEmpty) return;
-                setState(() {
-                  _customEntries.insert(
-                    0,
-                    _CapsuleEntry(
-                      id: 'custom_${DateTime.now().millisecondsSinceEpoch}',
-                      eventTitle: store.event(store.focusEventId).title,
-                      dateLabel: 'Just now',
-                      monthKey: 'Dec 2026',
-                      venue: store.event(store.focusEventId).venue,
-                      squadName: store.squad?.name ?? 'Personal Capsule',
-                      peopleMet: store.squad != null
-                          ? [for (final m in store.squad!.others(store.me.id)) m.name]
-                          : const ['Riya Sharma'],
-                      quote: '“$txt”',
-                      personalMoment: 'Sealed personally in your Time Capsule.',
-                      photoCount: 1,
-                      videoCount: 0,
-                      accent: AhColors.cyanSoft,
-                      fromLiveSession: true,
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                ComicTitle('Seal a memory', style: AhText.title),
+                const SizedBox(height: AhSpace.xs),
+                Text('Attach a photo and a personal note into your December Time Capsule.',
+                    style: AhText.secondary),
+                const SizedBox(height: AhSpace.sm),
+                Row(children: [
+                  Expanded(
+                    child: AhButton(
+                      label: 'Camera',
+                      compact: true,
+                      icon: Icons.camera_alt_rounded,
+                      variant: AhButtonVariant.secondary,
+                      onPressed: () => pick(ImageSource.camera),
                     ),
-                  );
-                });
-                _noteCtrl.clear();
-                if (ctx.mounted) Navigator.of(ctx).pop();
-              },
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: AhButton(
+                      label: 'Gallery',
+                      compact: true,
+                      icon: Icons.photo_library_rounded,
+                      variant: AhButtonVariant.secondary,
+                      onPressed: () => pick(ImageSource.gallery),
+                    ),
+                  ),
+                ]),
+                if (pickedPhoto != null) ...[
+                  const SizedBox(height: AhSpace.sm),
+                  ClipRRect(
+                    borderRadius: AhRadius.mdAll,
+                    child: Image.memory(pickedPhoto!, height: 150, width: double.infinity, fit: BoxFit.cover),
+                  ),
+                ],
+                const SizedBox(height: AhSpace.sm),
+                TextField(
+                  controller: _noteCtrl,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    hintText: 'e.g. Best acoustic encore with Kabir & Riya under the fairy lights…',
+                  ),
+                ),
+                const SizedBox(height: AhSpace.md),
+                AhButton(
+                  label: 'Save to Time Capsule',
+                  onPressed: () async {
+                    final txt = _noteCtrl.text.trim();
+                    if (txt.isEmpty && pickedPhoto == null) return;
+                    setState(() {
+                      _customEntries.insert(
+                        0,
+                        _CapsuleEntry(
+                          id: 'custom_${DateTime.now().millisecondsSinceEpoch}',
+                          eventTitle: store.event(store.focusEventId).title,
+                          dateLabel: 'Just now',
+                          monthKey: 'Dec 2026',
+                          venue: store.event(store.focusEventId).venue,
+                          squadName: store.squad?.name ?? 'Personal Capsule',
+                          peopleMet: store.squad != null
+                              ? [for (final m in store.squad!.others(store.me.id)) m.name]
+                              : const ['Riya Sharma'],
+                          quote: txt.isNotEmpty ? '“$txt”' : '“Captured a live moment at the venue!”',
+                          personalMoment: 'Sealed personally in your Time Capsule.',
+                          photoCount: pickedPhoto != null ? 1 : 0,
+                          videoCount: 0,
+                          accent: AhColors.cyanSoft,
+                          fromLiveSession: true,
+                          photoBytes: pickedPhoto,
+                        ),
+                      );
+                    });
+                    _noteCtrl.clear();
+                    if (ctx.mounted) Navigator.of(ctx).pop();
+                  },
+                ),
+              ]),
             ),
-          ]),
-        ),
+          );
+        },
       ),
     );
   }
@@ -340,6 +391,13 @@ class _TimelineCard extends StatelessWidget {
         const SizedBox(height: AhSpace.xs),
         Text(entry.eventTitle, style: AhText.heading),
         Text('${entry.venue} · Squad: ${entry.squadName}', style: AhText.caption),
+        if (entry.photoBytes != null) ...[
+          const SizedBox(height: AhSpace.xs),
+          ClipRRect(
+            borderRadius: AhRadius.mdAll,
+            child: Image.memory(entry.photoBytes!, height: 170, width: double.infinity, fit: BoxFit.cover),
+          ),
+        ],
         const SizedBox(height: AhSpace.xs),
         Container(
           width: double.infinity,

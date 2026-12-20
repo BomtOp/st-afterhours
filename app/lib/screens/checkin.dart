@@ -179,6 +179,15 @@ class _CheckInScreenState extends State<CheckInScreen> {
           const SizedBox(height: AhSpace.sm),
           Text(_msg!, style: AhText.bodyStrong.copyWith(color: AhColors.danger)),
         ],
+        if (s != null) ...[
+          const SizedBox(height: AhSpace.md),
+          AhButton(
+            label: 'Demo scan venue QR (${s.meetupCode})',
+            icon: Icons.qr_code_scanner_rounded,
+            variant: AhButtonVariant.secondary,
+            onPressed: _busy ? null : () async => _submit(meetupPayload(s)),
+          ),
+        ],
         const SizedBox(height: AhSpace.md),
         Text(
             store.isLive
