@@ -146,6 +146,25 @@ class Live {
 
   Future<Map<String, dynamic>?> squadById(String id) => db.from('squads').select().eq('id', id).maybeSingle();
 
+  /// Finds an existing open squad (< 6 members) at this event and adds me to it,
+  /// so two phones joining the same event land in the same live squad.
+  Future<Map<String, dynamic>?> findOpenSquad(String eventId) async {
+    final rows = List<Map<String, dynamic>>.from(
+      await db.from('squads').select().eq('event_id', eventId).order('created_at', ascending: false).limit(5),
+    );
+    for (final s in rows) {
+      final mems = await members(s['id'] as String);
+      if (mems.length < 6) {
+        await db.from('squad_members').upsert(
+          {'squad_id': s['id'], 'user_id': uid},
+          ignoreDuplicates: true,
+        );
+        return s;
+      }
+    }
+    return null;
+  }
+
   Future<Map<String, dynamic>> createSquad({
     required String eventId,
     required String name,

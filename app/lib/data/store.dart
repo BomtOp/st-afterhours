@@ -455,8 +455,51 @@ class AppStore extends ChangeNotifier {
     // New people and registrations change who matches: refresh quietly.
     l.listen('profiles', table: 'attendance', onChange: (_) => _refreshWorld());
     _poll?.cancel();
-    _poll = Timer.periodic(const Duration(seconds: 8), (_) => refreshIncoming());
+    _poll = Timer.periodic(const Duration(seconds: 4), (_) {
+      refreshIncoming();
+      _syncActiveSquad();
+    });
     refreshIncoming();
+  }
+
+  /// Reliable 4s background sync for active squad chat, members & arrivals
+  /// (backs up WebSockets on flaky mobile 4G/Wi-Fi).
+  Future<void> _syncActiveSquad() async {
+    final l = live;
+    final s = squad;
+    if (l == null || s == null) return;
+    final msgs = await _try(() => l.messages(s.id));
+    final mems = await _try(() => l.members(s.id));
+    if (msgs == null && mems == null) return;
+    var changed = false;
+    if (msgs != null) {
+      final existingIds = {for (final c in s.chat) if (c.id != null) c.id};
+      for (final m in msgs) {
+        final id = (m['id'] as num?)?.toInt();
+        if (id != null && existingIds.contains(id)) continue;
+        final text = m['text'] as String? ?? '';
+        if (id == null && s.chat.any((c) => c.text == text)) continue;
+        s.chat.add(ChatLine(
+          (m['sender_id'] as String?) ?? 'copilot',
+          text,
+          copilot: m['kind'] == 'copilot',
+          id: id,
+        ));
+        changed = true;
+      }
+    }
+    if (mems != null) {
+      for (final m in mems) {
+        final uid = m['user_id'] as String;
+        if (m['arrived_at'] != null && s.arrived.add(uid)) changed = true;
+        if (m['sharing_location'] == true && s.sharingLocation.add(uid)) changed = true;
+        if (!s.members.any((x) => x.id == uid)) {
+          s.members.add(who(uid));
+          changed = true;
+        }
+      }
+    }
+    if (changed) notifyListeners();
   }
 
   bool _refreshing = false;
@@ -613,6 +656,7 @@ class AppStore extends ChangeNotifier {
       final l = live!;
       final row = await _try(() async =>
           await l.mySquadFor(e.id) ??
+          await l.findOpenSquad(e.id) ??
           await l.createSquad(
             eventId: e.id,
             name: p.name,
