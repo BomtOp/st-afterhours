@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../data/store.dart';
 import '../widgets/common.dart';
+import '../widgets/photo.dart';
 import 'shell.dart';
 
 /// Post-event: mutual connection exchange, the memory wall, and the next
@@ -30,7 +31,7 @@ class _AfterstoryScreenState extends State<AfterstoryScreen> {
     final s = store.squad!;
     final people = [
       ...s.others(store.me.id),
-      if (store.recruitedId != null) store.student(store.recruitedId!),
+      if (store.recruitedId != null) store.who(store.recruitedId!),
     ];
     final follow = s.event.followUpId == null ? null : store.event(s.event.followUpId!);
     return PageScaffold(
@@ -58,10 +59,10 @@ class _AfterstoryScreenState extends State<AfterstoryScreen> {
         const SizedBox(height: AhSpace.lg),
         const SectionHeader('Memory wall'),
         const SizedBox(height: AhSpace.sm),
-        _MemoryWall(memories: [
-          ..._seedMemories(s),
-          ...store.memories,
-        ]),
+        if (store.memories.isEmpty)
+          Text('Nothing here yet. Add a photo or a line from tonight; your whole squad sees it.', style: AhText.secondary)
+        else
+          _MemoryWall(memories: store.memories),
         const SizedBox(height: AhSpace.sm),
         Row(children: [
           Expanded(
@@ -73,6 +74,19 @@ class _AfterstoryScreenState extends State<AfterstoryScreen> {
           ),
           const SizedBox(width: AhSpace.xs),
           RoundIconButton(icon: Icons.add_rounded, label: 'Add memory', color: AhColors.lime, onTap: () => _add(_note.text)),
+          const SizedBox(width: AhSpace.xs),
+          RoundIconButton(
+              icon: Icons.photo_camera_rounded,
+              label: 'Add a photo',
+              color: AhColors.cyan,
+              onTap: () async {
+                final photo = await takePhoto();
+                if (photo == null || !context.mounted) return;
+                final caption = _note.text.trim();
+                _note.clear();
+                await StoreScope.read(context).addMemory(caption.isEmpty ? 'Snapped at ${s.event.title}' : caption,
+                    MemoryKind.photo, photo: photo);
+              }),
         ]),
         if (follow != null && store.unlockedEvents.contains(follow.id)) ...[
           const SizedBox(height: AhSpace.lg),
@@ -89,7 +103,7 @@ class _AfterstoryScreenState extends State<AfterstoryScreen> {
                   Text(follow.title, style: AhText.heading.copyWith(fontSize: 20)),
                   Text('${fmtDate(follow.startsAt)} · ${follow.venue}', style: AhText.caption),
                   const SizedBox(height: 4),
-                  Text('Only for squads who finished ${Seed.festivalQuest.title}. ${s.name} has 5 spots held.',
+                  Text('Only for squads who finished ${store.quest?.quest.title ?? 'the quest'}. ${s.name} has ${s.members.length} spots held.',
                       style: AhText.secondary.copyWith(fontSize: 14)),
                 ]),
               ),
@@ -98,15 +112,6 @@ class _AfterstoryScreenState extends State<AfterstoryScreen> {
         ],
       ]),
     );
-  }
-
-  List<Memory> _seedMemories(Squad s) {
-    final o = s.others(StoreScope.read(context).me.id);
-    return [
-      if (o.isNotEmpty) Memory(o[0].id, 'That encore. I can\'t hear anything and I don\'t care.', MemoryKind.highlight),
-      if (o.length > 1) Memory(o[1].id, 'Film roll #3: squad at Lantern Gate', MemoryKind.photo),
-      if (o.length > 2) Memory(o[2].id, 'Silent disco channel 2 forever', MemoryKind.note),
-    ];
   }
 
   void _add(String t) {
@@ -133,7 +138,9 @@ class _ExchangeRow extends StatelessWidget {
             Text(p.name, style: AhText.bodyStrong),
             Text(
               switch (st) {
-                ExchangeState.none => 'Met at ${store.squad!.event.title}',
+                ExchangeState.none => store.connectRequests.contains(p.id)
+                    ? '${p.firstName} would like to stay in touch'
+                    : 'Met at ${store.squad!.event.title}',
                 ExchangeState.asked => 'Waiting for ${p.firstName} to opt in…',
                 ExchangeState.mutual => 'Connected · ${store.handleFor(p.id)}',
                 ExchangeState.declined => '${p.firstName} kept it to the squad for now. That\'s fine.',
@@ -144,7 +151,7 @@ class _ExchangeRow extends StatelessWidget {
         ),
         switch (st) {
           ExchangeState.none => AhButton(
-              label: 'Stay in touch',
+              label: store.connectRequests.contains(p.id) ? 'Say yes' : 'Stay in touch',
               compact: true,
               expand: false,
               onPressed: () async => store.askToConnect(p.id),
@@ -190,18 +197,23 @@ class _MemoryWall extends StatelessWidget {
                   Expanded(
                     child: Container(
                       width: double.infinity,
+                      clipBehavior: Clip.antiAlias,
                       decoration: BoxDecoration(
                         color: AhColors.purple,
                         borderRadius: AhRadius.smAll,
                         border: Border.all(color: AhColors.ink, width: AhStroke.thin),
                       ),
-                      child: Stack(children: [
-                        const Positioned.fill(
-                            child: CustomPaint(painter: HalftonePainter(color: AhColors.ink, focus: Alignment.bottomLeft))),
-                        Center(
-                          child: AvatarStack(store.squad?.members ?? const [], size: 26),
-                        ),
-                      ]),
+                      child: m.bytes != null
+                          ? Image.memory(m.bytes!, fit: BoxFit.cover)
+                          : m.photoUrl != null
+                              ? Image.network(m.photoUrl!, fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) => const Center(child: Icon(Icons.broken_image_rounded)))
+                              : Stack(children: [
+                                  const Positioned.fill(
+                                      child: CustomPaint(
+                                          painter: HalftonePainter(color: AhColors.ink, focus: Alignment.bottomLeft))),
+                                  Center(child: AvatarStack(store.squad?.members ?? const [], size: 26)),
+                                ]),
                     ),
                   )
                 else
@@ -211,7 +223,7 @@ class _MemoryWall extends StatelessWidget {
                     style: AhText.body.copyWith(fontSize: 13.5), maxLines: m.kind == MemoryKind.photo ? 2 : 4,
                     overflow: TextOverflow.ellipsis),
                 if (m.kind != MemoryKind.photo) const Spacer(),
-                Text('— ${m.byId == store.me.id ? 'you' : store.student(m.byId).firstName}', style: AhText.caption),
+                Text('— ${m.byId == store.me.id ? 'you' : store.who(m.byId).firstName}', style: AhText.caption),
               ]),
             ),
           ),

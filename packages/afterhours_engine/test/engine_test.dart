@@ -101,4 +101,30 @@ void main() {
       expect(Levels.levelOf(Levels.xpFor(l)), l);
     }
   });
+
+  test('mutual waves are seated in the squad first', () {
+    final w = Seed.world;
+    final engine = SocialEngine(
+      graph: w.buildGraph(),
+      students: {for (final s in w.students) s.id: s},
+      events: {for (final e in w.events) e.id: e},
+      interests: {for (final i in w.interests) i.id: i},
+      attendance: [...w.attendance],
+    );
+    final ev = engine.events[Seed.festivalId]!;
+    final p = engine.formSquad(Seed.me, ev, keep: {'sam'});
+    expect(p.members.map((m) => m.id), contains('sam'));
+  });
+
+  test('world rows round-trip', () {
+    final e = Seed.events.first;
+    final back = World.eventFromRow(World.eventToRow(e));
+    expect(back.title, e.title);
+    expect(back.activities.length, e.activities.length);
+    expect(back.startsAt, e.startsAt);
+    final s = World.studentFromRow(World.studentToRow(Seed.students.first));
+    expect(s.interests, Seed.students.first.interests);
+    final q = World.questFromRow(World.questToRow(Seed.festivalQuest));
+    expect(q.steps.firstWhere((x) => x.id == 'quiz').answer, 1);
+  });
 }

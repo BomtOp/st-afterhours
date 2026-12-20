@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../data/store.dart';
 import '../widgets/common.dart';
+import 'auth.dart';
 import 'shell.dart';
 
 const _achievementIcons = {
@@ -27,7 +28,19 @@ class PassportTab extends StatelessWidget {
     final xp = pr.xp;
     return TabPage(
       title: 'Passport',
-      subtitle: store.me.name,
+      subtitle: store.isLive && store.myHandle != null ? '${store.me.name} · ${store.myHandle}' : store.me.name,
+      trailing: store.isLive
+          ? RoundIconButton(
+              icon: Icons.logout_rounded,
+              label: 'Sign out',
+              onTap: () async {
+                final live = store.live!;
+                await store.signOut();
+                if (!context.mounted) return;
+                await Navigator.of(context, rootNavigator: true)
+                    .pushAndRemoveUntil(comicRoute(AuthGate(live: live)), (_) => false);
+              })
+          : null,
       children: [
         Arrive(
           child: AhCard(

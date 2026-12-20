@@ -291,12 +291,20 @@ class SocialEngine {
   /// Squad Formation Engine: builds the most cohesive squad around [me]
   /// from attendees of [event] who came solo and want company. Greedy
   /// growth on mean pairwise compatibility, then one improving swap pass.
-  SquadProposal formSquad(Student me, Event event, {int size = 5, Set<String> exclude = const {}}) {
+  /// People in [keep] (mutual waves) are seated first and never swapped out.
+  SquadProposal formSquad(Student me, Event event,
+      {int size = 5, Set<String> exclude = const {}, Set<String> keep = const {}}) {
     final pool = findMyPeople(me, event, soloOnly: true)
         .map((c) => c.other)
         .where((s) => !exclude.contains(s.id))
         .toList();
     final squad = <Student>[me];
+    for (final id in keep) {
+      if (squad.length >= size) break;
+      final i = pool.indexWhere((s) => s.id == id);
+      if (i >= 0) squad.add(pool.removeAt(i));
+    }
+    final fixed = squad.length;
     double pair(Student a, Student b) => compatibility(a, b, event: event).score;
     double gain(Student s) => squad.map((m) => pair(m, s)).reduce((a, b) => a + b) / squad.length;
 
@@ -320,7 +328,7 @@ class SocialEngine {
     }
 
     var best = cohesion(squad);
-    for (var i = 1; i < squad.length; i++) {
+    for (var i = fixed; i < squad.length; i++) {
       for (var k = 0; k < pool.length; k++) {
         final trial = [...squad]..[i] = pool[k];
         final c = cohesion(trial);

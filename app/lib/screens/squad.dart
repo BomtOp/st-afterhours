@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 
 import '../data/store.dart';
 import '../widgets/common.dart';
+import 'checkin.dart';
+import 'copilot.dart';
 import 'shell.dart';
 
 class SquadTab extends StatelessWidget {
@@ -88,7 +90,7 @@ class _CopilotCardState extends State<_CopilotCard> {
     final store = StoreScope.of(context);
     final others = widget.squad.others(store.me.id);
     final other = others[_who.clamp(0, others.length - 1)];
-    final ideas = store.engine.icebreakers(store.me, other, event: widget.squad.event);
+    final ideas = store.icebreakersFor(other);
     final idea = ideas[_which % ideas.length];
     return AhCard(
       color: AhColors.cyanSoft,
@@ -96,7 +98,7 @@ class _CopilotCardState extends State<_CopilotCard> {
         Row(children: [
           const Icon(Icons.auto_awesome_rounded, color: AhColors.ink),
           const SizedBox(width: AhSpace.xs),
-          Expanded(child: Text('ICEBREAKERS', style: AhText.overline)),
+          Expanded(child: Text(store.icebreakersFromClaude ? 'ICEBREAKERS · WRITTEN BY CLAUDE' : 'ICEBREAKERS', style: AhText.overline)),
           Text('${_which % ideas.length + 1}/${ideas.length}', style: AhText.caption),
         ]),
         const SizedBox(height: AhSpace.sm),
@@ -162,6 +164,14 @@ class _CopilotCardState extends State<_CopilotCard> {
             ),
           ),
         ]),
+        const SizedBox(height: AhSpace.xs),
+        AhButton(
+          label: 'Ask the copilot',
+          icon: Icons.chat_bubble_rounded,
+          compact: true,
+          variant: AhButtonVariant.secondary,
+          onPressed: () async => Navigator.of(context).push(comicRoute(const CopilotScreen())),
+        ),
       ]),
     );
   }
@@ -206,10 +216,12 @@ class _RadarCard extends StatelessWidget {
         Row(children: [
           Expanded(
             child: AhButton(
-              label: meIn ? 'Checked in' : 'I\'m here',
-              icon: Icons.where_to_vote_rounded,
+              label: meIn ? 'Show squad QR' : 'Scan to check in',
+              icon: meIn ? Icons.qr_code_2_rounded : Icons.qr_code_scanner_rounded,
               compact: true,
-              onPressed: meIn ? null : () async => store.checkIn(),
+              onPressed: () async => meIn
+                  ? showSquadCode(context, s)
+                  : Navigator.of(context).push(comicRoute(const CheckInScreen())),
             ),
           ),
           const SizedBox(width: AhSpace.xs),
@@ -333,7 +345,7 @@ class _ChatState extends State<_Chat> {
                     child: const Icon(Icons.auto_awesome_rounded, size: 16),
                   )
                 else if (l.fromId != store.me.id)
-                  Avatar(store.student(l.fromId), size: 30),
+                  Avatar(store.who(l.fromId), size: 30),
                 const SizedBox(width: 6),
                 Flexible(
                   child: Container(
@@ -349,7 +361,7 @@ class _ChatState extends State<_Chat> {
                     ),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       if (l.fromId != store.me.id)
-                        Text(l.copilot ? 'Copilot' : store.student(l.fromId).firstName,
+                        Text(l.copilot ? 'Copilot' : store.who(l.fromId).firstName,
                             style: AhText.caption.copyWith(color: AhColors.ink, fontSize: 12)),
                       Text(l.text, style: AhText.body.copyWith(fontSize: 14.5)),
                     ]),

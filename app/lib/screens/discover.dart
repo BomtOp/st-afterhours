@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../data/store.dart';
 import '../widgets/common.dart';
+import 'copilot.dart';
 import 'event.dart';
+import 'organiser.dart';
 import 'shell.dart';
 
 class DiscoverTab extends StatelessWidget {
@@ -19,15 +21,33 @@ class DiscoverTab extends StatelessWidget {
     return TabPage(
       title: 'Tonight-ish',
       subtitle: 'Hey ${store.me.firstName}. Picked for how you like to go out: ${store.me.energy.label.toLowerCase()}.',
-      trailing: RoundIconButton(
-        icon: Icons.restart_alt_rounded,
-        label: 'Restart demo',
-        onTap: () {
-          store.reset();
-          Navigator.of(context, rootNavigator: true).popUntil((r) => r.isFirst);
-        },
-      ),
+      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        RoundIconButton(
+          icon: Icons.chat_bubble_rounded,
+          label: 'Ask the copilot',
+          onTap: () => Navigator.of(context).push(comicRoute(const CopilotScreen())),
+        ),
+        const SizedBox(width: 6),
+        RoundIconButton(
+          icon: Icons.insights_rounded,
+          label: 'Organiser dashboard',
+          onTap: () => Navigator.of(context).push(comicRoute(const OrganiserScreen())),
+        ),
+        if (!store.isLive) ...[
+          const SizedBox(width: 6),
+          RoundIconButton(
+            icon: Icons.restart_alt_rounded,
+            label: 'Restart demo',
+            onTap: () {
+              store.reset();
+              Navigator.of(context, rootNavigator: true).popUntil((r) => r.isFirst);
+            },
+          ),
+        ],
+      ]),
       children: [
+        const ModeBanner(),
+        const SizedBox(height: AhSpace.sm),
         const Arrive(child: StoryStrip()),
         const SizedBox(height: AhSpace.lg),
         const SectionHeader('Your top match'),

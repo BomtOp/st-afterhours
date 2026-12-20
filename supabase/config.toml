@@ -1,0 +1,5 @@
+# Supabase CLI config for St. AFTERHOURS. Only the bits we change.
+project_id = "st-afterhours"
+
+[functions.copilot]
+verify_jwt = true

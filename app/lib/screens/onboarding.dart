@@ -74,13 +74,21 @@ class OnboardingScreen extends StatefulWidget {
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
-  late final TextEditingController _name = TextEditingController(text: Seed.me.name);
-  late Set<String> _interests = {...Seed.me.interests};
+  late final bool _live = StoreScope.read(context).isLive;
+  late final TextEditingController _name = TextEditingController(text: _live ? '' : Seed.me.name);
+  final _course = TextEditingController();
+  final _handle = TextEditingController();
+  int _year = 1;
+  late Set<String> _interests = _live ? {} : {...Seed.me.interests};
   SocialEnergy _energy = Seed.me.energy;
+  final Set<String> _knows = {};
+  bool _saving = false;
 
   @override
   void dispose() {
     _name.dispose();
+    _course.dispose();
+    _handle.dispose();
     super.dispose();
   }
 
@@ -96,11 +104,22 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       bottom: AhButton(
         label: 'Find my night',
         icon: Icons.auto_awesome_rounded,
-        onPressed: _interests.length < 2
+        onPressed: _interests.length < 2 || _saving || (_live && _name.text.trim().isEmpty)
             ? null
             : () async {
-                store.completeOnboarding(name: _name.text, interests: _interests, energy: _energy);
-                await Navigator.of(context).pushReplacement(comicRoute(const HomeShell()));
+                setState(() => _saving = true);
+                await store.completeOnboarding(
+                  name: _name.text,
+                  interests: _interests,
+                  energy: _energy,
+                  course: _course.text,
+                  year: _year,
+                  handle: _handle.text,
+                  knows: _knows,
+                );
+                if (!context.mounted) return;
+                setState(() => _saving = false);
+                if (store.onboarded) await Navigator.of(context).pushReplacement(comicRoute(const HomeShell()));
               },
       ),
       child: ListView(padding: const EdgeInsets.fromLTRB(AhSpace.page, AhSpace.sm, AhSpace.page, AhSpace.xl), children: [
@@ -118,7 +137,38 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         const SizedBox(height: AhSpace.lg),
         const SectionHeader('Your name'),
         const SizedBox(height: AhSpace.xs),
-        TextField(controller: _name, onChanged: (_) => setState(() {}), style: AhText.bodyStrong),
+        TextField(
+            key: const ValueKey('name'),
+            controller: _name,
+            onChanged: (_) => setState(() {}),
+            style: AhText.bodyStrong,
+            decoration: const InputDecoration(hintText: 'First and last name')),
+        if (_live) ...[
+          const SizedBox(height: AhSpace.sm),
+          Row(children: [
+            Expanded(
+              child: TextField(
+                  controller: _course,
+                  style: AhText.bodyStrong,
+                  decoration: const InputDecoration(hintText: 'Course, e.g. B.Des', isDense: true)),
+            ),
+            const SizedBox(width: AhSpace.xs),
+            DropdownButton<int>(
+              value: _year,
+              items: [for (var y = 1; y <= 5; y++) DropdownMenuItem(value: y, child: Text('Year $y'))],
+              onChanged: (v) => setState(() => _year = v ?? 1),
+            ),
+          ]),
+          const SizedBox(height: AhSpace.lg),
+          const SectionHeader('Contact handle'),
+          const SizedBox(height: AhSpace.xs),
+          Text('Instagram or phone. Only shown to people you both choose to stay in touch with.', style: AhText.secondary),
+          const SizedBox(height: AhSpace.xs),
+          TextField(
+              controller: _handle,
+              style: AhText.bodyStrong,
+              decoration: const InputDecoration(hintText: '@yourhandle', isDense: true)),
+        ],
         const SizedBox(height: AhSpace.lg),
         const SectionHeader('How do you like to go out?'),
         const SizedBox(height: AhSpace.xs),
@@ -146,6 +196,25 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ),
           ]),
           const SizedBox(height: AhSpace.sm),
+        ],
+        if (_live) ...[
+          const SizedBox(height: AhSpace.md),
+          const SectionHeader('Already know anyone here?'),
+          const SizedBox(height: AhSpace.xs),
+          Text('Seeds your social graph, so matches can say "friend of a friend".', style: AhText.secondary),
+          const SizedBox(height: AhSpace.sm),
+          Wrap(spacing: AhSpace.xs, runSpacing: AhSpace.xs, children: [
+            for (final p in store.engine.students.values.where((p) => p.id != store.me.id && p.name.isNotEmpty))
+              _Chip(
+                label: p.name,
+                selected: _knows.contains(p.id),
+                onTap: () => setState(() => _knows.contains(p.id) ? _knows.remove(p.id) : _knows.add(p.id)),
+              ),
+          ]),
+        ],
+        if (store.error != null) ...[
+          const SizedBox(height: AhSpace.md),
+          Text(store.error!, style: AhText.bodyStrong.copyWith(color: AhColors.danger)),
         ],
       ]),
     );

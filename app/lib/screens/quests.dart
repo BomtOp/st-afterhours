@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../data/store.dart';
 import '../widgets/common.dart';
+import '../widgets/photo.dart';
+import 'checkin.dart';
 import 'afterstory.dart';
 import 'shell.dart';
 
@@ -114,7 +116,7 @@ class _StepCard extends StatelessWidget {
           Text(step.hint, style: AhText.secondary),
           if (done && by != null) ...[
             const SizedBox(height: AhSpace.xs),
-            Text('Done by ${by == store.me.id ? 'you' : store.student(by).firstName} · counts for the whole squad',
+            Text('Done by ${by == store.me.id ? 'you' : store.who(by).firstName} · counts for the whole squad',
                 style: AhText.caption),
           ],
           if (open) ...[
@@ -146,7 +148,9 @@ class _StepActionState extends State<_StepAction> {
       case QuestStepKind.meetup:
         if (!s.arrived.contains(store.me.id)) {
           return AhButton(
-              label: 'Check in at ${s.meetupPoint}', icon: Icons.where_to_vote_rounded, onPressed: () async => store.checkIn());
+              label: 'Scan in at ${s.meetupPoint}',
+              icon: Icons.qr_code_scanner_rounded,
+              onPressed: () async => Navigator.of(context).push(comicRoute(const CheckInScreen())));
         }
         return Text('Waiting for the squad: ${s.arrived.length}/${s.members.length} here…', style: AhText.bodyStrong);
       case QuestStepKind.withSomeoneNew:
@@ -182,7 +186,13 @@ class _StepActionState extends State<_StepAction> {
           if (_wrong != null) Text('Not quite. Ask the squad!', style: AhText.caption),
         ]);
       case QuestStepKind.photo:
-        return AhButton(label: 'Snap the squad portrait', icon: Icons.photo_camera_rounded, onPressed: () async => store.snapMural());
+        return AhButton(
+            label: 'Snap the squad portrait',
+            icon: Icons.photo_camera_rounded,
+            onPressed: () async {
+              final photo = await takePhoto();
+              if (photo != null) await store.snapMural(photo: photo);
+            });
       case QuestStepKind.recruit:
         final pool = store.recruitable;
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

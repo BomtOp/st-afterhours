@@ -56,12 +56,13 @@ void main() {
     expect(store.beatsDone, 4);
 
     // 5. Adventure: walk the quest.
-    store.checkIn();
+    expect(await store.checkIn('WRONG1'), isFalse);
+    expect(await store.checkIn(store.squad!.meetupCode.toLowerCase()), isTrue);
     expect(store.allArrived, isTrue);
     store.discoWith(store.newPeople.first.id);
     expect(store.answerQuiz(0), isFalse);
     expect(store.answerQuiz(1), isTrue);
-    store.snapMural();
+    await store.snapMural();
     store.recruit(store.recruitable.first.other.id);
     expect(store.quest!.finished, isTrue);
     expect(store.unlockedEvents, contains(Seed.followUpId));
@@ -77,6 +78,16 @@ void main() {
     store.stampPassport();
     expect(store.beatsDone, 6);
     expect(store.progress.stamps.single.collectible, 'Neon Nights holo ticket');
+
+    // Copilot answers offline from the same data.
+    await store.askCopilot('Where do we meet?');
+    expect(store.copilotChat.last.text, contains(store.squad!.meetupPoint));
+
+    // Organiser numbers come from what just happened.
+    final stats = await store.organiserStats(Seed.festivalId);
+    expect(stats.soloInSquads, 5); // me plus four solos
+    expect(stats.questsFinished, 1);
+    expect(stats.connections, 3);
 
     // Every tab renders the end state.
     await settle(t, 2600);

@@ -7,3 +7,4 @@ export 'src/matching.dart';
 export 'src/models.dart';
 export 'src/progression.dart';
 export 'src/seed.dart';
+export 'src/world.dart';

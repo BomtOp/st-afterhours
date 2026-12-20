@@ -6,6 +6,7 @@ library;
 import 'graph.dart';
 import 'models.dart';
 import 'progression.dart';
+import 'world.dart';
 
 abstract final class Seed {
   static const meId = 'me';
@@ -357,40 +358,40 @@ abstract final class Seed {
     ],
   );
 
+  /// Past ties and non-event nodes. History: Maya met Riya at orientation
+  /// and stayed connected; Riya has quested with Zoya and Meera. Kabir was
+  /// also at orientation.
+  static const extraNodes = <GraphNode>[
+    orientation,
+    GraphNode('c_photo', NodeKind.community, 'Campus Lens Club'),
+  ];
+
+  static const ties = <Tie>[
+    Tie(meId, 'orientation', EdgeKind.attends),
+    Tie('riya', 'orientation', EdgeKind.attends),
+    Tie('kabir', 'orientation', EdgeKind.attends),
+    Tie('ananya', 'orientation', EdgeKind.attends),
+    Tie(meId, 'riya', EdgeKind.connected),
+    Tie('riya', 'zoya', EdgeKind.questedWith),
+    Tie('riya', 'meera', EdgeKind.connected),
+    Tie('ishaan', 'ananya', EdgeKind.questedWith),
+    Tie('rohan', 'zoya', EdgeKind.connected),
+    Tie(meId, 'c_photo', EdgeKind.joined),
+    Tie('zoya', 'c_photo', EdgeKind.joined),
+    Tie('rohan', 'c_photo', EdgeKind.joined),
+  ];
+
+  static World get world => World(
+        students: [me, ...students],
+        events: events,
+        attendance: attendance,
+        interests: interests,
+        extraNodes: extraNodes,
+        ties: ties,
+        quests: const [festivalQuest],
+        lockedEvents: const {followUpId},
+      );
+
   /// Builds the graph for the seeded world.
-  static SocialGraph buildGraph() {
-    final g = SocialGraph();
-    for (final i in interests) {
-      g.addNode(GraphNode(i.id, NodeKind.interest, i.label));
-    }
-    for (final s in [me, ...students]) {
-      g.addNode(GraphNode(s.id, NodeKind.student, s.firstName));
-      for (final i in s.interests) {
-        g.link(s.id, i, EdgeKind.likes);
-      }
-    }
-    for (final e in events) {
-      g.addNode(GraphNode(e.id, NodeKind.event, e.title));
-    }
-    g.addNode(orientation);
-    for (final a in attendance) {
-      g.link(a.studentId, a.eventId, EdgeKind.attends);
-    }
-    // History: Maya met Riya at orientation and stayed connected; Riya
-    // has quested with Zoya and Meera. Kabir was also at orientation.
-    for (final id in [meId, 'riya', 'kabir', 'ananya']) {
-      g.link(id, orientation.id, EdgeKind.attends);
-    }
-    g.link(meId, 'riya', EdgeKind.connected);
-    g.link('riya', 'zoya', EdgeKind.questedWith);
-    g.link('riya', 'meera', EdgeKind.connected);
-    g.link('ishaan', 'ananya', EdgeKind.questedWith);
-    g.link('rohan', 'zoya', EdgeKind.connected);
-    g.link(festivalId, followUpId, EdgeKind.unlocks);
-    g.addNode(const GraphNode('c_photo', NodeKind.community, 'Campus Lens Club'));
-    g.link(meId, 'c_photo', EdgeKind.joined);
-    g.link('zoya', 'c_photo', EdgeKind.joined);
-    g.link('rohan', 'c_photo', EdgeKind.joined);
-    return g;
-  }
+  static SocialGraph buildGraph() => world.buildGraph();
 }

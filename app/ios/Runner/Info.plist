@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Afterhours</string>
+	<string>St. AFTERHOURS</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -15,7 +15,11 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>afterhours</string>
+	<string>St. AFTERHOURS</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Scan your squad's meetup QR and take photos for the memory wall.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Add photos from tonight to your squad's memory wall.</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

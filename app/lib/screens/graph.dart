@@ -127,15 +127,15 @@ class _GraphTabState extends State<GraphTab> {
               padding: const EdgeInsets.all(AhSpace.sm),
               onTap: () => setState(() => _selected = id),
               child: Row(children: [
-                Avatar(store.student(id), size: 38),
+                Avatar(store.who(id), size: 38),
                 const SizedBox(width: AhSpace.sm),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(store.student(id).name, style: AhText.bodyStrong),
+                    Text(store.who(id).name, style: AhText.bodyStrong),
                     Text('$n mutual ${n == 1 ? 'connection' : 'connections'}', style: AhText.caption),
                   ]),
                 ),
-                Text('${store.engine.compatibility(store.me, store.student(id)).percent}%', style: AhText.numberM),
+                Text('${store.engine.compatibility(store.me, store.who(id)).percent}%', style: AhText.numberM),
               ]),
             ),
             const SizedBox(height: AhSpace.xs),

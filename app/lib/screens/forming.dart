@@ -34,7 +34,7 @@ class _SquadFormingScreenState extends State<SquadFormingScreen> with SingleTick
 
   void _propose() {
     final store = StoreScope.read(context);
-    _proposal = store.engine.formSquad(store.me, store.event(widget.eventId), exclude: _excluded);
+    _proposal = store.proposeSquad(store.event(widget.eventId), exclude: _excluded);
     if (AhMotion.reduced(context)) {
       _c.value = 1;
     } else {

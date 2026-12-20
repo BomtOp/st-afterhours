@@ -1,5 +1,5 @@
 name: afterhours
-description: "A new Flutter project."
+description: "St. AFTERHOURS: go solo, leave with a squad."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -19,7 +19,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 version: 1.0.0+1
 
 environment:
-  sdk: ^3.14.3
+  sdk: ^3.14.0
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
@@ -39,6 +39,10 @@ dependencies:
   afterhours_engine:
     path: ../packages/afterhours_engine
   cupertino_icons: ^1.0.8
+  supabase_flutter: ^2.18.5
+  qr_flutter: ^4.1.0
+  mobile_scanner: ^7.5.1
+  image_picker: ^1.2.4
 
 dev_dependencies:
   flutter_test:
@@ -50,11 +54,6 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
-
-# For information on the generic Dart part of this file, see the
-# following page: https://dart.dev/tools/pub/pubspec
-
-# The following section is specific to Flutter packages.
 flutter:
 
   # The following line ensures that the Material Icons font is

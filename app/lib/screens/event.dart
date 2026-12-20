@@ -27,7 +27,7 @@ class _EventScreenState extends State<EventScreen> {
     final people = store.engine.findMyPeople(store.me, e, soloOnly: _soloOnly);
     final showPeople = store.viewedPeopleFor.contains(e.id);
     final inSquad = store.squad?.event.id == e.id;
-    final hasQuest = e.id == Seed.festivalId;
+    final quest = store.questFor(e.id);
 
     return PageScaffold(
       title: e.title,
@@ -102,7 +102,7 @@ class _EventScreenState extends State<EventScreen> {
             for (final a in e.activities) AhPill('${a.name} · ${a.area}', icon: Icons.place_rounded),
           ]),
         ],
-        if (hasQuest) ...[
+        if (quest != null) ...[
           const SizedBox(height: AhSpace.md),
           AhCard(
             color: AhColors.pinkSoft,
@@ -110,7 +110,7 @@ class _EventScreenState extends State<EventScreen> {
               const Icon(Icons.flag_rounded, color: AhColors.ink),
               const SizedBox(width: AhSpace.sm),
               Expanded(
-                child: Text('Live quest: ${Seed.festivalQuest.title}. Needs a squad of 3+.',
+                child: Text('Live quest: ${quest.title}. Needs a squad of 3+.',
                     style: AhText.bodyStrong.copyWith(fontSize: 14.5)),
               ),
             ]),
@@ -130,6 +130,21 @@ class _EventScreenState extends State<EventScreen> {
           Text(
               'Ranked by compatibility. Profiles stay anonymous until you both wave. Tap the hand to signal interest.',
               style: AhText.secondary),
+          if ((store.incoming[e.id] ?? 0) > 0) ...[
+            const SizedBox(height: AhSpace.sm),
+            AhCard(
+              color: AhColors.pinkSoft,
+              child: Row(children: [
+                const Icon(Icons.waving_hand_rounded, color: AhColors.ink),
+                const SizedBox(width: AhSpace.sm),
+                Expanded(
+                  child: Text(
+                      '${store.incoming[e.id]} ${store.incoming[e.id] == 1 ? 'person has' : 'people have'} waved at you. Wave back and, if it was them, you\'ll both see who.',
+                      style: AhText.bodyStrong.copyWith(fontSize: 14.5)),
+                ),
+              ]),
+            ),
+          ],
           const SizedBox(height: AhSpace.sm),
           if (people.isEmpty)
             const AhEmptyState(icon: Icons.person_off_rounded, title: 'No one here yet', message: 'Check back closer to the day.')
@@ -230,7 +245,7 @@ class PersonCard extends StatelessWidget {
               compact: true,
               expand: false,
               variant: AhButtonVariant.ghost,
-              onPressed: () async => store.wave(s.id),
+              onPressed: () async => store.wave(s.id, eventId: event?.id),
             ),
         ]),
       ]),
