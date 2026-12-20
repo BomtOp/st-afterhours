@@ -10,7 +10,9 @@ import Anthropic from "npm:@anthropic-ai/sdk@1.23.0";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const MODEL = "claude-opus-5-5";
-const anthropic = new Anthropic(); // reads ANTHROPIC_API_KEY from the function's secrets
+// The key lives in the function's secrets as ANTHROPIC_API_KEY (or "Claude",
+// the name it was saved under in the dashboard).
+const anthropic = new Anthropic({ apiKey: Deno.env.get("ANTHROPIC_API_KEY") ?? Deno.env.get("Claude") });
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
