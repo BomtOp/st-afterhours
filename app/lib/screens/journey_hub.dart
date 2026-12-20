@@ -339,12 +339,34 @@ class _CrowdPulseView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const zones = [
-      (name: 'Neon Main Stage', level: 0.88, status: 'Buzzing', squads: '9 squads forming'),
-      (name: 'Fairy Lights Arch', level: 0.72, status: 'Welcoming', squads: '6 solo meetups active'),
-      (name: 'Dough Bites Food Court', level: 0.64, status: 'Lively', squads: '4 squads grabbing snacks'),
-      (name: 'Silent Disco Tent', level: 0.55, status: 'Easy to join', squads: '3 quest groups inside'),
-      (name: 'Vinyl & Merch Booth', level: 0.34, status: 'Chill & quiet', squads: 'Great for 1-on-1 chats'),
+    final store = StoreScope.of(context);
+    final ev = store.event(store.focusEventId);
+    final attendees = store.engine.attendance.where((a) => a.eventId == ev.id).toList();
+    final total = attendees.length.clamp(1, 50);
+    final soloCount = attendees.where((a) => a.solo).length;
+    final acts = ev.activities;
+
+    final zones = [
+      for (var i = 0; i < acts.length; i++)
+        (
+          name: '${acts[i].name} · ${acts[i].area}',
+          level: ((0.38 + ((total + i * 3) % 6) * 0.10)).clamp(0.25, 0.95),
+          status: i == 0
+              ? 'Buzzing'
+              : (i == 1 ? 'Welcoming' : 'Easy to join'),
+          squads: i == 0
+              ? '$total attendees nearby · $soloCount solo'
+              : (store.squad != null && i == 1
+                  ? '${store.squad!.name} meeting nearby'
+                  : '${(total ~/ 3) + 1} small groups active'),
+        ),
+      if (acts.isEmpty)
+        (
+          name: ev.venue,
+          level: (total / 15).clamp(0.35, 0.92),
+          status: 'Active',
+          squads: '$total registered · $soloCount coming solo',
+        ),
     ];
 
     return ListView(
@@ -420,6 +442,8 @@ class _CampaignsAndStreaksView extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
     final rep = (store.me.reputation * 100).round();
+    final eventsDone = store.progress.stamps.length + (store.squad != null ? 1 : 0);
+    final streakCount = (eventsDone + 1).clamp(1, 12);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(AhSpace.page, AhSpace.xs, AhSpace.page, AhSpace.xxl),
@@ -449,7 +473,7 @@ class _CampaignsAndStreaksView extends StatelessWidget {
             ),
             const SizedBox(height: AhSpace.sm),
             AhButton(
-              label: joinedSeason ? 'Joined · 1/2 events done' : 'Join seasonal campaign',
+              label: joinedSeason ? 'Joined · $eventsDone/2 events done' : 'Join seasonal campaign',
               compact: true,
               variant: joinedSeason ? AhButtonVariant.secondary : AhButtonVariant.primary,
               onPressed: () async => onToggleSeason(),
@@ -465,7 +489,7 @@ class _CampaignsAndStreaksView extends StatelessWidget {
             const SizedBox(width: AhSpace.sm),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('3-Event Squad Streak', style: AhText.bodyStrong),
+                Text('$streakCount-Event Squad Streak', style: AhText.bodyStrong),
                 Text(
                   'Earned together by showing up for each other — never a solo attendance leaderboard.',
                   style: AhText.caption,

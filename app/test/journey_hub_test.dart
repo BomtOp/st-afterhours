@@ -23,7 +23,7 @@ void main() {
     // Crowd & Social Pulse tab
     await tester.tap(find.text('Pulse'));
     await tester.pumpAndSettle();
-    expect(find.text('Neon Main Stage'), findsOneWidget);
+    expect(find.textContaining('attendees nearby'), findsOneWidget);
 
     // Seasonal Campaigns & Reputation tab
     await tester.drag(find.text('Pulse'), const Offset(-160, 0));
@@ -31,6 +31,6 @@ void main() {
     await tester.tap(find.text('Seasons'));
     await tester.pumpAndSettle();
     expect(find.text('WINTER FEST SEASON'), findsOneWidget);
-    expect(find.text('3-Event Squad Streak'), findsOneWidget);
+    expect(find.textContaining('Event Squad Streak'), findsOneWidget);
   });
 }
