@@ -25,6 +25,7 @@ void main() {
     expect(find.text('COMPATIBLE ATTENDEES'), findsOneWidget);
 
     // Dismiss sheet and keep swiping
+    await tester.ensureVisible(find.text('Keep swiping'));
     await tester.tap(find.text('Keep swiping'));
     await tester.pumpAndSettle();
     expect(find.text('Skip'), findsOneWidget);
