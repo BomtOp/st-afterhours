@@ -416,6 +416,63 @@ class _QrAndPaymentsViewState extends State<_QrAndPaymentsView> {
             ],
           ]),
         ),
+        const SizedBox(height: AhSpace.md),
+        const SectionHeader('1-tap squad UPI bill split'),
+        const SizedBox(height: AhSpace.xs),
+        AhCard(
+          color: AhColors.cyanSoft,
+          child: Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Split tickets or food evenly', style: AhText.bodyStrong),
+                Text(
+                  '${store.squad?.members.length ?? 4} squadmates · ₹600 total = ₹${(600 / (store.squad?.members.length ?? 4)).ceil()} each',
+                  style: AhText.caption,
+                ),
+              ]),
+            ),
+            AhButton(
+              label: 'Split ₹600',
+              compact: true,
+              expand: false,
+              onPressed: () async {
+                final msg = hub.splitSquadBill(
+                  label: 'Fest Snacks & Tickets',
+                  totalAmount: 600,
+                  members: store.squad?.members.length ?? 4,
+                );
+                setState(() => _payFeedback = msg);
+              },
+            ),
+          ]),
+        ),
+        const SizedBox(height: AhSpace.md),
+        SectionHeader('Student Tribe · ${hub.stCoins} st. Coins'),
+        const SizedBox(height: AhSpace.xs),
+        AhCard(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Redeem XP & quest coins at sponsor stalls', style: AhText.caption),
+            const SizedBox(height: AhSpace.xs),
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final perk in const [
+                (title: '20% Off Dough Bites', cost: 100),
+                (title: 'Silent Disco VIP', cost: 150),
+                (title: 'st. Merch Voucher', cost: 200),
+              ])
+                GestureDetector(
+                  onTap: () {
+                    final err = hub.redeemStCoins(perkTitle: perk.title, cost: perk.cost);
+                    setState(() => _payFeedback = err ?? 'Redeemed ${perk.title}!');
+                  },
+                  child: AhPill('${perk.title} · ${perk.cost} 🪙', tone: PillTone.lime),
+                ),
+            ]),
+            if (hub.redeemedPerks.isNotEmpty) ...[
+              const SizedBox(height: AhSpace.xs),
+              Text('Redeemed: ${hub.redeemedPerks.first}', style: AhText.caption),
+            ],
+          ]),
+        ),
         if (hub.transactions.isNotEmpty) ...[
           const SizedBox(height: AhSpace.sm),
           for (final t in hub.transactions.take(5)) ...[

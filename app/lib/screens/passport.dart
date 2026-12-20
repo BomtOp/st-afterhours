@@ -222,34 +222,111 @@ class _Stamp extends StatelessWidget {
   }
 }
 
-class _Badge extends StatelessWidget {
+class _Badge extends StatefulWidget {
   final Achievement a;
   final bool unlocked;
   const _Badge(this.a, {required this.unlocked});
 
   @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: '${a.title}: ${a.description}',
-      child: Column(children: [
-        AnimatedContainer(
-          duration: AhMotion.of(context, AhMotion.medium),
-          width: 60,
-          height: 60,
-          decoration: BoxDecoration(
-            color: unlocked ? AhColors.lime : AhColors.surface,
-            shape: BoxShape.circle,
-            border: Border.all(color: unlocked ? AhColors.ink : AhColors.textMuted, width: AhStroke.regular),
-            boxShadow: unlocked ? AhShadows.small : null,
-          ),
-          child: Icon(_achievementIcons[a.icon], color: unlocked ? AhColors.ink : AhColors.textMuted, size: 28),
+  State<_Badge> createState() => _BadgeState();
+}
+
+class _BadgeState extends State<_Badge> with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 260),
+    lowerBound: 0.92,
+    upperBound: 1.08,
+    value: 1.0,
+  );
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _openDetail() {
+    _ctrl.forward(from: 0.92).then((_) => _ctrl.animateTo(1.0, curve: Curves.elasticOut));
+    final a = widget.a;
+    final unlocked = widget.unlocked;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: AhColors.card,
+        shape: RoundedRectangleBorder(
+          borderRadius: AhRadius.lgAll,
+          side: const BorderSide(color: AhColors.ink, width: AhStroke.regular),
         ),
-        const SizedBox(height: 4),
-        Text(a.title,
+        child: Padding(
+          padding: const EdgeInsets.all(AhSpace.lg),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0.6, end: 1.0),
+              duration: const Duration(milliseconds: 420),
+              curve: Curves.elasticOut,
+              builder: (_, scale, child) => Transform.scale(scale: scale, child: child),
+              child: Container(
+                width: 82,
+                height: 82,
+                decoration: BoxDecoration(
+                  color: unlocked ? AhColors.lime : AhColors.surface,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: AhColors.ink, width: AhStroke.bold),
+                  boxShadow: unlocked ? AhShadows.small : null,
+                ),
+                child: Icon(_achievementIcons[a.icon], color: unlocked ? AhColors.ink : AhColors.textMuted, size: 40),
+              ),
+            ),
+            const SizedBox(height: AhSpace.sm),
+            AhPill(unlocked ? 'UNLOCKED ✓ · +50 ST. COINS' : 'LOCKED · HOW TO EARN',
+                tone: unlocked ? PillTone.lime : PillTone.neutral),
+            const SizedBox(height: AhSpace.xs),
+            ComicTitle(a.title, style: AhText.title),
+            const SizedBox(height: 6),
+            Text(a.description, textAlign: TextAlign.center, style: AhText.body),
+            const SizedBox(height: AhSpace.md),
+            AhButton(
+              label: unlocked ? 'Awesome!' : 'Got it',
+              compact: true,
+              onPressed: () async => Navigator.of(ctx).pop(),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = widget.a;
+    final unlocked = widget.unlocked;
+    return GestureDetector(
+      onTap: _openDetail,
+      child: ScaleTransition(
+        scale: _ctrl,
+        child: Column(children: [
+          AnimatedContainer(
+            duration: AhMotion.of(context, AhMotion.medium),
+            width: 60,
+            height: 60,
+            decoration: BoxDecoration(
+              color: unlocked ? AhColors.lime : AhColors.surface,
+              shape: BoxShape.circle,
+              border: Border.all(color: unlocked ? AhColors.ink : AhColors.textMuted, width: AhStroke.regular),
+              boxShadow: unlocked ? AhShadows.small : null,
+            ),
+            child: Icon(_achievementIcons[a.icon], color: unlocked ? AhColors.ink : AhColors.textMuted, size: 28),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            a.title,
             textAlign: TextAlign.center,
             style: AhText.caption.copyWith(fontSize: 11.5, color: unlocked ? AhColors.ink : AhColors.textMuted),
-            maxLines: 2),
-      ]),
+            maxLines: 2,
+          ),
+        ]),
+      ),
     );
   }
 }

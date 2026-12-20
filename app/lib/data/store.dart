@@ -267,13 +267,28 @@ class AppStore extends ChangeNotifier {
     }));
   }
 
-  /// Runs a live call; failures surface as a banner instead of a crash.
+  /// Runs a live call; transient mobile network drops switch to offline-safe
+  /// mode cleanly instead of flashing raw socket/URI errors.
   Future<T?> _try<T>(Future<T> Function() f) async {
     try {
       final r = await f();
+      if (error != null) {
+        error = null;
+        notifyListeners();
+      }
       return r;
     } catch (e) {
-      error = '$e'.replaceFirst('Exception: ', '');
+      final raw = '$e';
+      final isTransientNet = raw.contains('connection abort') ||
+          raw.contains('SocketException') ||
+          raw.contains('ClientException') ||
+          raw.contains('Connection closed') ||
+          raw.contains('Failed host lookup');
+      if (isTransientNet) {
+        // Silently keep cached data active; next poll will resync automatically.
+        return null;
+      }
+      error = raw.replaceFirst('Exception: ', '');
       notifyListeners();
       return null;
     }

@@ -365,9 +365,11 @@ class OfflineHub extends ChangeNotifier {
   // 4: Offline verified check-ins (organiser side)
   final List<String> _verifiedPasses = [];
 
-  // 5 & 6: Offline Wallet
+  // 5 & 6: Offline Wallet + st. Coins
   WalletRail _activeRail = WalletRail.upiLite;
   int _walletBalance = 850;
+  int _stCoins = 250;
+  final List<String> _redeemedPerks = [];
   final List<OfflineTransaction> _transactions = [];
 
   // 7: Preloaded Notifications
@@ -453,6 +455,8 @@ class OfflineHub extends ChangeNotifier {
   List<String> get verifiedPasses => List.unmodifiable(_verifiedPasses);
   WalletRail get activeRail => _activeRail;
   int get walletBalance => _walletBalance;
+  int get stCoins => _stCoins;
+  List<String> get redeemedPerks => List.unmodifiable(_redeemedPerks);
   List<OfflineTransaction> get transactions => List.unmodifiable(_transactions);
   List<PreloadedReminder> get reminders => List.unmodifiable(_reminders.where((r) => !r.dismissed));
   List<LocalEventUpdate> get localUpdates => List.unmodifiable(_localUpdates);
@@ -605,6 +609,25 @@ class OfflineHub extends ChangeNotifier {
     }
     notifyListeners();
     return null;
+  }
+
+  /// Student Tribe st. Coins redemption for brand & fest perks.
+  String? redeemStCoins({required String perkTitle, required int cost}) {
+    if (cost > _stCoins) return 'Need $cost st. Coins ($_stCoins available).';
+    _stCoins -= cost;
+    _redeemedPerks.insert(0, '$perkTitle (-$cost st. Coins)');
+    notifyListeners();
+    return null;
+  }
+
+  /// 1-Tap Squad UPI Bill Split.
+  String splitSquadBill({required String label, required int totalAmount, required int members}) {
+    final count = members < 2 ? 2 : members;
+    final share = (totalAmount / count).ceil();
+    final summary = 'UPI Split: $label · ₹$share/person ($count people)';
+    if (!_isOnline) _enqueue('payment', summary);
+    notifyListeners();
+    return 'Split ₹$totalAmount across $count squadmates → ₹$share each via UPI!';
   }
 
   /// 7. Dismiss a preloaded notification.
