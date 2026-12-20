@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:afterhours_theme/afterhours_theme.dart';
 import 'package:flutter/material.dart';
 
+import '../app.dart';
 import '../data/live.dart';
 import '../data/store.dart';
 import 'onboarding.dart';
@@ -43,6 +44,24 @@ class _AuthGateState extends State<AuthGate> {
   void dispose() {
     _sub?.cancel();
     super.dispose();
+  }
+
+  Future<void> _continueAsGuest() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.live.signInAsGuest();
+    } catch (_) {
+      // If Anonymous Sign-Ins are disabled on Supabase, jump straight into the full offline demo.
+      if (!mounted) return;
+      await Navigator.of(context, rootNavigator: true)
+          .pushAndRemoveUntil(comicRoute(const AfterhoursApp()), (_) => false);
+      return;
+    }
+    if (mounted) setState(() => _busy = false);
   }
 
   @override
@@ -100,6 +119,24 @@ class _SignInScreenState extends State<SignInScreen> {
     if (mounted) setState(() => _busy = false);
   }
 
+  Future<void> _continueAsGuest() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.live.signInAsGuest();
+    } catch (_) {
+      // If Anonymous Sign-Ins are disabled on Supabase, jump straight into the full offline demo.
+      if (!mounted) return;
+      await Navigator.of(context, rootNavigator: true)
+          .pushAndRemoveUntil(comicRoute(const AfterhoursApp()), (_) => false);
+      return;
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -150,6 +187,13 @@ class _SignInScreenState extends State<SignInScreen> {
                   }),
                   child: Text(_signUp ? 'I already have an account' : 'New here? Create an account',
                       style: AhText.bodyStrong.copyWith(color: AhColors.cyanInk)),
+                ),
+                const SizedBox(height: AhSpace.xs),
+                AhButton(
+                  label: 'Continue as Guest (No Email)',
+                  variant: AhButtonVariant.secondary,
+                  icon: Icons.bolt_rounded,
+                  onPressed: _busy ? null : _continueAsGuest,
                 ),
               ]),
             ),

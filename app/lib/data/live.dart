@@ -45,6 +45,9 @@ class Live {
   Future<void> signIn(String email, String password) =>
       db.auth.signInWithPassword(email: email.trim(), password: password);
 
+  /// Instant live account with zero emails sent (requires Anonymous Sign-Ins enabled in Supabase).
+  Future<void> signInAsGuest() => db.auth.signInAnonymously();
+
   Future<void> signOut() async {
     await unsubscribeAll();
     await db.auth.signOut();
