@@ -9,6 +9,7 @@ import 'event.dart';
 import 'offline_hub.dart';
 import 'organiser.dart';
 import 'pixel_world.dart';
+import 'swipe_discovery.dart';
 import 'shell.dart';
 
 class DiscoverTab extends StatelessWidget {
@@ -24,6 +25,12 @@ class DiscoverTab extends StatelessWidget {
       title: 'Tonight-ish',
       subtitle: 'Hey ${store.me.firstName}. Picked for how you like to go out: ${store.me.energy.label.toLowerCase()}.',
       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        RoundIconButton(
+          icon: Icons.style_rounded,
+          label: 'Swipe Nights',
+          onTap: () => Navigator.of(context).push(comicRoute(const SwipeDiscoveryScreen())),
+        ),
+        const SizedBox(width: 6),
         RoundIconButton(
           icon: Icons.videogame_asset_rounded,
           label: 'Pixel Venue',
