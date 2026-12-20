@@ -1,0 +1,9 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    - build/**
+  errors:
+    # Flutter 3.47+ moves Material to package:material_ui. App Studio may ship
+    # an older Flutter, so keep package:flutter/material.dart for now.
+    deprecated_member_use: ignore

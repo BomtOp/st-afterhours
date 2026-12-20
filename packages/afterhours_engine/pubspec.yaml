@@ -1,0 +1,10 @@
+name: afterhours_engine
+description: St. AFTERHOURS social engine. Social graph, compatibility matching, squad formation, event discovery, quests and progression. Pure Dart, no Flutter.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ">=3.5.0 <4.0.0"
+
+dev_dependencies:
+  test: ^1.25.0
