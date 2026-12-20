@@ -7,6 +7,7 @@ import '../widgets/common.dart';
 import 'auth.dart';
 import 'journey_hub.dart';
 import 'shell.dart';
+import 'time_capsule.dart';
 
 const _achievementIcons = {
   'ticket': Icons.confirmation_number_rounded,
@@ -88,6 +89,23 @@ class PassportTab extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('DIGITAL TWIN · PLANNER · PULSE', style: AhText.overline),
                 Text('View your evolving social world, smart night plan, crowd pulse & seasonal streaks.',
+                    style: AhText.caption),
+              ]),
+            ),
+            const Icon(Icons.chevron_right_rounded, color: AhColors.ink),
+          ]),
+        ),
+        const SizedBox(height: AhSpace.sm),
+        AhCard(
+          color: AhColors.pinkSoft,
+          onTap: () => Navigator.of(context).push(comicRoute(const TimeCapsuleScreen())),
+          child: Row(children: [
+            const Icon(Icons.auto_stories_rounded, size: 30, color: AhColors.ink),
+            const SizedBox(width: AhSpace.sm),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('TIME CAPSULE · MEMORY RECAPS', style: AhText.overline),
+                Text('Relive monthly & yearly recaps, photos, people met & on-this-day reminders.',
                     style: AhText.caption),
               ]),
             ),
